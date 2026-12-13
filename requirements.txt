@@ -1,0 +1,19 @@
+# core
+psycopg[binary]>=3.2
+pgvector>=0.3
+redis>=5.0
+httpx>=0.27
+# models
+openai>=1.50
+google-genai>=1.0
+# ingestion (used from Day 2)
+beautifulsoup4>=4.12
+lxml>=5.0
+markdownify>=0.13
+pypdf>=5.0
+# api (used from Day 3)
+fastapi>=0.115
+uvicorn[standard]>=0.30
+# dev
+pytest>=8.0
+ruff>=0.6

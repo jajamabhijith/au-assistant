@@ -1,0 +1,43 @@
+# Local stack for development. The application services (api, worker, embed, widget) are added in later steps.
+# Start:   docker compose up -d
+# Stop:    docker compose down            (data is kept in the named volumes)
+# Reset:   docker compose down -v         (deletes the database - careful)
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: au-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-au_assistant}
+      POSTGRES_USER: ${POSTGRES_USER:-au}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"      # 5433 on your PC: avoids a clash with a PostgreSQL installed on Windows
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-au} -d ${POSTGRES_DB:-au_assistant}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: au-redis
+    command: ["redis-server", "--save", "60", "1", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
