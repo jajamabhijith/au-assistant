@@ -12,7 +12,8 @@ For every page:
   same hash as the latest version  -> 'unchanged' (only the timestamps move)
   new hash                         -> new row in page_versions, page marked changed
   redirect / 404 / error           -> recorded on the page and in crawl_errors
-PDF links found on pages are added to `pages` (kind = 'pdf', scope = 'pending') for step 3.
+PDF links found on pages are added to `pages` (kind = 'pdf', scope = 'pending') for step 3, and the page -> PDF link
+is recorded in `pdf_links` (replaced on every crawl, so links AU removes disappear).
 """
 
 import argparse
@@ -137,11 +138,20 @@ def save_result(conn, run_id: int, page_id: int, url: str, got: dict) -> str:
            WHERE id = %s""",
         (got["status"], final if redirected else None, p["title"], p["breadcrumb"], p["hash"], p["effective_date"],
          fetched, fetched, changed, fetched, page_id))
-    for pdf in p["pdfs"]:
-        conn.execute("INSERT INTO pages (url, kind, scope) VALUES (%s, 'pdf', 'pending') ON CONFLICT (url) DO NOTHING", (pdf,))
+    record_pdf_links(conn, url, p["pdfs"], "page")
     if p["thin"]:
         return "thin"
     return "changed" if changed else "unchanged"
+
+
+def record_pdf_links(conn, page_url: str, pdfs, via: str) -> None:
+    """Replace this page's PDF links with the ones just found."""
+    conn.execute("DELETE FROM pdf_links WHERE page_url = %s AND via = %s", (page_url, via))
+    for pdf in pdfs:
+        conn.execute("INSERT INTO pages (url, kind, scope) VALUES (%s, 'pdf', 'pending') ON CONFLICT (url) DO NOTHING", (pdf,))
+        conn.execute("INSERT INTO pdf_links (pdf_url, page_url, via) VALUES (%s, %s, %s) "
+                     "ON CONFLICT (pdf_url, page_url) DO UPDATE SET via = EXCLUDED.via, last_seen = now()",
+                     (pdf, page_url, via))
 
 
 def main(argv=None):
@@ -154,10 +164,11 @@ def main(argv=None):
     settings = load_settings()
     scopes = (args.scope or ("include,low" if args.reuse else "include")).split(",")
 
-    from core.db import connect
+    from core.db import apply_schema, connect
     get = reuse_source(args.reuse) if args.reuse else live_source(settings)
     counts = {"changed": 0, "unchanged": 0, "thin": 0, "redirect": 0, "failed": 0, "not in Dec 6 crawl": 0}
     with connect(settings) as conn:
+        apply_schema(conn)
         q = "SELECT id, url FROM pages WHERE kind = 'html' AND removed_at IS NULL AND scope = ANY(%s)"
         params: list = [scopes]
         if args.url:

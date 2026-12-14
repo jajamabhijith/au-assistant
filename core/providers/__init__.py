@@ -33,4 +33,7 @@ def make_speech(s: Settings) -> SpeechToText:
 
 
 def make_ocr(s: Settings) -> OCR:
-    raise ProviderError("OCR is added on Day 2 (Tesseract locally, Amazon Textract in the finals)")
+    if s.ocr_provider == "tesseract":
+        from core.providers.ocr_tesseract import TesseractOCR
+        return TesseractOCR(s.tesseract_cmd)
+    raise ProviderError(f"OCR provider '{s.ocr_provider}' is not available yet (textract: added with sandbox access)")

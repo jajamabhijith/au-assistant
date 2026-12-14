@@ -71,6 +71,8 @@ class Settings:
     admin_api_key: str = field(default="", repr=False)
     allowed_origins: list[str] = field(default_factory=list)
     aws_region: str = ""
+    ocr_provider: str = "tesseract"
+    tesseract_cmd: str = "tesseract"
 
     @property
     def is_prod(self) -> bool:
@@ -107,4 +109,6 @@ def load_settings(env_file: Path | None = None) -> Settings:
         admin_api_key=os.environ.get("ADMIN_API_KEY", "") if os.environ.get("ADMIN_API_KEY", "") not in PLACEHOLDERS else "",
         allowed_origins=_list("ALLOWED_ORIGINS"),
         aws_region=os.environ.get("AWS_REGION", ""),
+        ocr_provider=os.environ.get("OCR_PROVIDER", "tesseract"),
+        tesseract_cmd=os.environ.get("TESSERACT_CMD", "") or "tesseract",
     )

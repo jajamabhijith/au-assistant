@@ -1,0 +1,54 @@
+"""
+What a document says that a reference text doesn't: used to decide whether a PDF (e.g. a brochure) adds
+anything beyond the HTML page that links to it. Also useful later for near-duplicate checks.
+"""
+
+import re
+
+from core.text import tokens
+
+NUM = re.compile(r"(?:rs\.?\s*|₹\s*)?\d[\d,]*(?:\.\d+)?\s*%?", re.I)
+MIN_LINE_WORDS = 6        # shorter lines are headings / labels, not facts
+NEW_IF_BELOW = 0.5        # a line is 'new' if under half of its words appear in the reference
+
+
+def numbers(text: str) -> set[str]:
+    """'₹ 2,000', 'Rs.2000' -> '2000';  '16 %' -> '16%'. Single digits without % are ignored (list items, pages)."""
+    out = set()
+    for m in NUM.finditer(text):
+        n = re.sub(r"rs\.?|₹|[,\s]", "", m.group(0).lower())
+        n = n.rstrip(".")
+        if n and (len(n.rstrip("%")) > 1 or n.endswith("%")):
+            out.add(n)
+    return out
+
+
+def fact_lines(text: str) -> list[str]:
+    lines = []
+    for raw in re.split(r"\n+|(?<=[.;:])\s+(?=[A-Z])", text):
+        line = raw.strip(" -•*#|\t")
+        if line.lower().startswith("page ") or len([t for t in tokens(line) if len(t) > 2]) < MIN_LINE_WORDS:
+            continue
+        lines.append(line)
+    return lines
+
+
+def new_facts(doc: str, reference: str) -> dict:
+    """{'numbers': new numbers, 'lines': new lines, 'lines_total': n} - what `doc` has that `reference` lacks."""
+    ref_tokens = set(tokens(reference))
+    ref_numbers = numbers(reference)
+    new_lines, lines = [], fact_lines(doc)
+    for line in lines:
+        words = [t for t in tokens(line) if len(t) > 2]
+        if sum(w in ref_tokens for w in words) / len(words) < NEW_IF_BELOW:
+            new_lines.append(line)
+    return {"numbers": sorted(numbers(doc) - ref_numbers), "lines": new_lines, "lines_total": len(lines)}
+
+
+def verdict(facts: dict) -> str:
+    n_num, n_lines = len(facts["numbers"]), len(facts["lines"])
+    if n_num >= 5 or n_lines >= 5:
+        return "adds a lot"
+    if n_num or n_lines:
+        return "adds a little"
+    return "nothing new"

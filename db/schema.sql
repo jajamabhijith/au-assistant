@@ -41,6 +41,17 @@ CREATE TABLE IF NOT EXISTS pages (
     removed_at      TIMESTAMPTZ                                -- gone from the sitemap / 404
 );
 CREATE INDEX IF NOT EXISTS pages_scope_idx ON pages (scope);
+ALTER TABLE pages ADD COLUMN IF NOT EXISTS extract_method TEXT;   -- PDFs: text | ocr | scanned, no OCR (Dec 15)
+
+-- Which page links to which PDF, refreshed by every crawl (Dec 15). A PDF is kept or skipped partly by where it is linked.
+CREATE TABLE IF NOT EXISTS pdf_links (
+    pdf_url         TEXT NOT NULL,
+    page_url        TEXT NOT NULL,                             -- the www.au.bank.in page (also when the link was found on
+    via             TEXT NOT NULL DEFAULT 'page',              --   the AU sub-site it redirects to: via = 'redirect target')
+    last_seen       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (pdf_url, page_url)
+);
+CREATE INDEX IF NOT EXISTS pdf_links_page_idx ON pdf_links (page_url);
 
 CREATE TABLE IF NOT EXISTS page_versions (
     id              BIGSERIAL PRIMARY KEY,
