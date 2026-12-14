@@ -33,10 +33,14 @@ def fact_lines(text: str) -> list[str]:
     return lines
 
 
-def new_facts(doc: str, reference: str) -> dict:
+def as_reference(text: str) -> tuple[set[str], set[str]]:
+    """Pre-computed (words, numbers) of a reference text - reuse it when comparing many documents to one page."""
+    return set(tokens(text)), numbers(text)
+
+
+def new_facts(doc: str, reference: str | tuple[set[str], set[str]]) -> dict:
     """{'numbers': new numbers, 'lines': new lines, 'lines_total': n} - what `doc` has that `reference` lacks."""
-    ref_tokens = set(tokens(reference))
-    ref_numbers = numbers(reference)
+    ref_tokens, ref_numbers = as_reference(reference) if isinstance(reference, str) else reference
     new_lines, lines = [], fact_lines(doc)
     for line in lines:
         words = [t for t in tokens(line) if len(t) > 2]

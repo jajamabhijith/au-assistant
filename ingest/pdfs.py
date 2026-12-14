@@ -7,6 +7,7 @@ store versions exactly like pages (same hash-based change detection).
     python -m ingest.pdfs                        # all kept PDFs (~1 per second)
     python -m ingest.pdfs --url <pdf url>        # one PDF
     python -m ingest.pdfs --missing              # only kept PDFs with no stored text yet (failed / stopped runs)
+    python -m ingest.pdfs --garbled              # only kept PDFs whose stored text is garbled -> read again (OCR)
     add --no-redirects to skip reading the AU sub-sites that some pages redirect to (offline)
 
 Before classifying, pages that redirect to another AU site (sr.au.bank.in, vbsr..., e.g. forex-card-rates ->
@@ -133,6 +134,7 @@ def main(argv=None):
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--url")
     ap.add_argument("--missing", action="store_true", help="only kept PDFs that have no stored text yet")
+    ap.add_argument("--garbled", action="store_true", help="only kept PDFs whose stored text is garbled (read again)")
     ap.add_argument("--no-redirects", action="store_true", help="don't read the AU sub-sites pages redirect to")
     args = ap.parse_args(argv)
     settings = load_settings()
@@ -153,7 +155,16 @@ def main(argv=None):
             q += " AND NOT EXISTS (SELECT 1 FROM page_versions v WHERE v.page_id = pages.id)"
         if args.url:
             q, params = "SELECT id, url, title FROM pages WHERE url = %s", [args.url]
-        pdfs = conn.execute(q + " ORDER BY url", params).fetchall()[: args.limit or None]
+        pdfs = conn.execute(q + " ORDER BY url", params).fetchall()
+        if args.garbled:
+            from ingest.pdf_text import garbled
+            latest = dict(conn.execute("""SELECT DISTINCT ON (page_id) page_id, text_md FROM page_versions
+                                          ORDER BY page_id, fetched_at DESC, id DESC""").fetchall())
+            pdfs = [p for p in pdfs if p[0] in latest and garbled(re.sub(r"(?m)^#+ .*$", "", latest[p[0]]))]
+            print(f"\nGarbled stored text: {len(pdfs)} kept PDFs -> reading them again (garbled text layer -> OCR)")
+            for _, url, _ in pdfs:
+                print(f"  {url}")
+        pdfs = pdfs[: args.limit or None]
         run_id = conn.execute("INSERT INTO crawl_runs (kind, urls_total, notes) VALUES ('pdf', %s, 'PDF download + text/OCR') "
                               "RETURNING id", (len(pdfs),)).fetchone()[0]
         conn.commit()

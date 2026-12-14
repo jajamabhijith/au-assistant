@@ -4,6 +4,16 @@ import io
 import re
 
 MIN_WORDS_PER_PAGE = 30          # below this on average, the PDF is treated as scanned (Dec 6 rule)
+SYMBOLS = re.compile(r"[^\w\s|\-.,:;()%/₹&'\"+]")    # table bars, dashes and normal punctuation don't count
+
+
+def garbled(text: str) -> bool:
+    """Text that extracted as broken glyphs ('स�दे') or mostly symbols (a PDF font without a proper character map).
+    0.5%+ replacement marks or 30%+ odd symbols. Normal text - English, OCR, proper Hindi - has neither."""
+    t = text.strip()
+    if not t:
+        return True
+    return t.count("\ufffd") / len(t) > 0.005 or len(SYMBOLS.findall(t)) / len(t) > 0.3
 
 
 def text_layer(pdf: bytes) -> list[str]:
@@ -18,6 +28,34 @@ def text_layer(pdf: bytes) -> list[str]:
 def looks_scanned(pages: list[str]) -> bool:
     words = sum(len(p.split()) for p in pages)
     return not pages or words / len(pages) < MIN_WORDS_PER_PAGE
+
+
+REPEAT_SHARE = 0.9   # a page whose lines already appeared earlier (90%+) is a repeat
+REPEAT_MIN_LINES = 10
+
+
+def drop_repeated_pages(pages: list[str]) -> list[str]:
+    """Some PDFs give the WHOLE document as the text of every page (each page only shows part of one big text block):
+    a 24-page agreement became 2.4 million characters. Pages whose lines (90%+) already appeared earlier are emptied;
+    page numbers are kept. Normal PDFs repeat only a few header/footer lines, far below 90%."""
+    seen: set[str] = set()
+    out = []
+    for text in pages:
+        lines = {line.strip() for line in text.splitlines() if line.strip()}
+        if len(lines) >= REPEAT_MIN_LINES and len(lines & seen) / len(lines) >= REPEAT_SHARE:
+            out.append("")
+            continue
+        seen |= lines
+        out.append(text)
+    return out
+
+
+def dedupe_markdown_pages(md: str) -> str:
+    """The same for text already stored as '# Title / ## Page N' Markdown."""
+    parts = re.split(r"(^## Page \d+[^\n]*\n)", md, flags=re.M)
+    head, heads, bodies = parts[0], parts[1::2], parts[2::2]
+    kept = drop_repeated_pages(bodies)
+    return head + "".join(h + b for h, b in zip(heads, kept, strict=True) if b.strip())
 
 
 def to_markdown(title: str, pages: list[str]) -> str:
@@ -36,10 +74,10 @@ def pdf_to_markdown(pdf: bytes, title: str, ocr=None) -> tuple[str, dict]:
     """Returns (markdown, info). info: pages, method ('text' | 'ocr' | 'scanned, no OCR'), words."""
     pages = text_layer(pdf)
     method = "text"
-    if looks_scanned(pages):
+    if looks_scanned(pages) or garbled("\n".join(pages)):       # scanned, or a text layer that reads as garbage
         if ocr is None:
             method = "scanned, no OCR"
         else:
             pages, method = ocr.pdf_to_text(pdf), "ocr"
-    md = to_markdown(title, pages)
+    md = to_markdown(title, drop_repeated_pages(pages))
     return md, {"pages": len(pages), "method": method, "words": len(md.split())}

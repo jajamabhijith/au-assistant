@@ -10,8 +10,9 @@ Which PDFs we ingest. General logic, no hand-picked lists (Dec 15):
     commentary, monthly lists, old/test
     versions, other websites, other-language
     copies of notices; other-language
-    copies of PDFs (English kept, or one
-    copy when there is no English)          -> skip, wherever they are linked
+    copies of PDFs that exist in English    -> skip, wherever they are linked
+    other-language PDFs with no English
+    copy                                    -> 'catalogue' (download links per language), never read
     core customer documents (charges, key
     facts, rates, T&C, customer policies,
     RBI notices, FAQs, lounge lists)        -> keep, if any live page links to them
@@ -31,6 +32,8 @@ FOLDER_RULES = [   # (type, regex on the full path) - checked before the file-na
     ("investor / disclosures", r"/press-release/|/other-reports/|/investor"),
     ("corporate policy", r"/csr"),
     ("market commentary", r"/market-insights|/au-insights|newsletter"),
+    ("legal notice (personal data)", r"possess|sarfaesi|auction|demand-?notice|sale-?notice"),  # borrowers' names/addresses
+    ("regulator document", r"master-?direction"),          # RBI's own text: link it, don't index it (Dec 15)
     ("customer notice", r"/notice-board-language/[^/]+/english\.pdf$"),
     ("terms & conditions", r"/terms-and-conditions/"),
     ("notice (other language)", r"/notice-board-language/"),
@@ -62,13 +65,14 @@ KEEP = {  # type -> content type used for ranking
     "terms & conditions": "policy", "customer policy / code": "policy",
     "customer notice": "support", "lounge list": "product", "customer FAQ": "support",
 }
-CATALOGUE = {"forms"}     # listed with a download link, not downloaded
-SKIP = {"media coverage", "investor / disclosures", "corporate policy", "market commentary", "disclosures / reports", "monthly list",
+CATALOGUE = {"forms", "language-only document"}     # listed with download links, not downloaded
+SKIP = {"legal notice (personal data)", "regulator document", "media coverage", "investor / disclosures", "corporate policy", "market commentary", "disclosures / reports", "monthly list",
         "old version", "other website", "notice (other language)", "other language copy"}
 CUSTOMER_PAGE = "include"   # pages.scope of product / service / support pages
 LANGUAGES = {"english": "English", "hindi": "Hindi", "tamil": "Tamil", "telugu": "Telugu", "bengali": "Bengali",
              "bangla": "Bengali", "marathi": "Marathi", "gujarati": "Gujarati", "gujrati": "Gujarati",
-             "kannada": "Kannada", "malayalam": "Malayalam", "odia": "Odia", "oriya": "Odia", "punjabi": "Punjabi",
+             "kannada": "Kannada", "malayalam": "Malayalam", "odia": "Odia", "oriya": "Odia", "punjabi": "Punjabi", "panjabi": "Punjabi",
+             "bangali": "Bengali", "gujrathi": "Gujarati", "telgu": "Telugu", "malyalam": "Malayalam",
              "assamese": "Assamese", "urdu": "Urdu"}
 
 
@@ -106,24 +110,12 @@ def base_words(stem: str) -> frozenset[str]:
 
 
 def language_copies_to_skip(urls) -> set[str]:
-    """Which other-language PDFs to skip, so no document is indexed twice:
-    - it has an English twin (same name words, any order)        -> skip it
-    - no English twin, several languages of the same document     -> keep ONE (Hindi if there is one), skip the rest
-    - no English twin, only this language                         -> keep it"""
+    """Other-language PDFs that have an English twin (same name words, any order): skipped - the English one is read.
+    Language copies WITHOUT an English twin are not returned: they become one catalogue entry with a download link
+    per language. They are never read: Indic PDF text often extracts as scrambled characters (Dec 15)."""
     urls = list(urls)
     english = {base_words(file_stem(u)) for u in urls if not other_language(file_stem(u))}
-    groups: dict[frozenset[str], list[str]] = {}
-    for u in urls:
-        if other_language(file_stem(u)):
-            groups.setdefault(base_words(file_stem(u)), []).append(u)
-    skip: set[str] = set()
-    for words, copies in groups.items():
-        if words in english:
-            skip.update(copies)
-            continue
-        copies = sorted(copies, key=lambda u: (language_of(u) != "Hindi", u))
-        skip.update(copies[1:])
-    return skip
+    return {u for u in urls if other_language(file_stem(u)) and base_words(file_stem(u)) in english}
 
 
 def pdf_type(url: str, skip_copies: set[str] | None = None) -> str:
@@ -132,14 +124,16 @@ def pdf_type(url: str, skip_copies: set[str] | None = None) -> str:
     if not is_au(url):
         return "other website"        # uidai.gov.in, visa.co.in ...: not AU's content; the bot can link the page instead
     path = unquote(urlparse(url).path).lower()
-    for name, pat in FOLDER_RULES:
-        if re.search(pat, path):
-            return name
+    folder = next((name for name, pat in FOLDER_RULES if re.search(pat, path)), None)
+    if folder in SKIP or folder in CATALOGUE or folder == "customer notice":
+        return folder                      # forms keep all languages; notices have their own language folders
     stem = file_stem(url)
-    if other_language(stem):
+    if other_language(stem):               # checked before content folders ('/terms-and-conditions/mitc-tamil.pdf')
         if skip_copies is None or url in skip_copies:
-            return "other language copy"   # indexed once (English, or one copy); Indic PDF text often extracts badly
-        stem = "-".join(sorted(base_words(stem)))   # the one copy we keep: judge it by what it is
+            return "other language copy"   # the English twin is read
+        return "language-only document"    # no English twin: listed with download links, not read
+    if folder:
+        return folder
     for name, pat in PDF_TYPES:
         if re.search(pat, stem):
             return name
@@ -172,24 +166,71 @@ def decide(url: str, linked_from: set[str] | frozenset[str] = frozenset({CUSTOME
 
 # ---------- catalogue entries (forms; other-language copies of notices) ----------
 
+MONTH_TAIL = re.compile(r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*$")
+
+
 def _words(url: str) -> list[str]:
     return [w for w in re.split(r"[^a-z0-9]+", file_stem(url)) if w]
 
 
+def _strip_tail(token: str) -> str:
+    """Glued file-name endings: 'formenglishoct2025pdf' -> 'formenglish' (drops 'pdf', digits, a month at the end)."""
+    t = re.sub(r"pdf$", "", token)
+    t = re.sub(r"\d+", "", t)
+    return MONTH_TAIL.sub("", t) if len(t) > 6 else t
+
+
+def _glued_language(token: str) -> str | None:
+    """A language glued to a word: 'formenglish' / 'termdepositformodia' -> that language (ends or starts with it)."""
+    t = _strip_tail(token)
+    for name, lang in LANGUAGES.items():
+        if t != name and len(t) > len(name) + 2 and (t.endswith(name) or t.startswith(name)):
+            return lang
+    return None
+
+
 def language_of(url: str) -> str:
     """'English' if the file name names no language (most English forms don't)."""
-    for w in _words(url):
+    words = _words(url)
+    for w in words:
         if w in LANGUAGES:
             return LANGUAGES[w]
         if w.rstrip("b") in LANGUAGES:          # 'Kannada_B.pdf'
             return LANGUAGES[w.rstrip("b")]
+    for w in words:                             # 'Term-deposit-form-termdepositformodiajuly2025.pdf'
+        lang = _glued_language(w)
+        if lang:
+            return lang
     return "English"
 
 
+LONG_WORD = 15      # longer 'words' are glued names ('termdepositformodia'); dropped when real words exist
+
+
 def form_title(url: str) -> str:
-    """'E-Signed-Balance-Transfer-Agreement-Case-Bengali.pdf' -> 'E signed balance transfer agreement case'."""
-    words = [w for w in _words(url) if w not in LANGUAGES and w.rstrip("b") not in LANGUAGES and w != "pdf"]
+    """Readable form title from AU's file names, which often repeat the title with the old file name glued on:
+    'Term-deposit-form(English)-term_deposit_form(english)oct2025.pdf' -> 'Term deposit form'."""
+    words = []
+    for w in _words(url):
+        if w in LANGUAGES or w.rstrip("b") in LANGUAGES or w == "pdf":
+            continue
+        t = _strip_tail(w)
+        lang = _glued_language(w)
+        if lang:                                   # 'formenglish' -> 'form'
+            name = next(n for n, v in LANGUAGES.items() if v == lang and (t.endswith(n) or t.startswith(n)))
+            t = t.removesuffix(name) if t.endswith(name) else t.removeprefix(name)
+        if t and t not in words and not re.fullmatch(MONTH, t):     # 'oct2025' -> 'oct': a date, not a word
+            words.append(t)
+    # a glued copy of the other words ('aofindividuals' next to 'aof', 'individual') adds nothing
+    words = [w for w in words if sum(o in w for o in words if o != w and len(o) > 2) < 2]
+    short = [w for w in words if len(w) <= LONG_WORD]
+    words = short if short else words[:1]
     return " ".join(words).capitalize() or "Form"
+
+
+def form_key(title: str) -> str:
+    """Grouping key that ignores spaces and a trailing 'form': 'Term deposit form' == 'Termdepositform'."""
+    return re.sub(r"[^a-z]", "", title.lower()).removesuffix("form")
 
 
 def form_category(url: str) -> str:
@@ -199,8 +240,14 @@ def form_category(url: str) -> str:
 
 
 def group_variants(urls: list[str]) -> dict[tuple[str, str], dict[str, str]]:
-    """Same form in several languages -> one entry: {(category, title): {language: url}}."""
-    out: dict[tuple[str, str], dict[str, str]] = {}
+    """Same form in several languages -> one entry: {(category, title): {language: url}}.
+    Copies are matched by form_key (spaces ignored); the entry's title is the most readable one (most words)."""
+    groups: dict[tuple[str, str], dict[str, str]] = {}
+    titles: dict[tuple[str, str], str] = {}
     for u in sorted(urls):
-        out.setdefault((form_category(u), form_title(u)), {}).setdefault(language_of(u), u)
-    return out
+        title = form_title(u)
+        k = (form_category(u), form_key(title))
+        groups.setdefault(k, {}).setdefault(language_of(u), u)
+        if k not in titles or len(title.split()) > len(titles[k].split()):
+            titles[k] = title
+    return {(k[0], titles[k]): v for k, v in groups.items()}

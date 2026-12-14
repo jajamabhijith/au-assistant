@@ -250,19 +250,92 @@ def test_carriage_returns_removed():
 C = "https://www.au.bank.in/pdf/credit-card/"
 
 
-def test_language_copies_indexed_once():
+def test_language_copies_read_once_or_listed():
     from ingest.pdf_types import language_copies_to_skip
     urls = [P + "Grievance-Redressal-Policy.pdf", P + "Grievance-Redressal-Policy-Hindi.pdf",     # English twin
             P + "Citizen-Charter-Tamil.pdf",                                                     # only one language
             C + "credit-card-mitc-tamil.pdf", C + "Credit-Card-MITC-Hindi.pdf", C + "credit-card-mitc-odia.pdf",
             P + "Fair-Practice-Code-Hindi.pdf", P + "Code-Fair-Practice.pdf"]                    # twin, other word order
     skip = language_copies_to_skip(urls)
-    assert skip == {P + "Grievance-Redressal-Policy-Hindi.pdf", C + "credit-card-mitc-tamil.pdf",
-                    C + "credit-card-mitc-odia.pdf", P + "Fair-Practice-Code-Hindi.pdf"}
-    assert decide(C + "Credit-Card-MITC-Hindi.pdf", {"include"}, skip)["pdf_type"] == "key facts / MITC"
-    assert decide(P + "Citizen-Charter-Tamil.pdf", {"include"}, skip)["scope"] == "include"
-    assert decide(C + "credit-card-mitc-odia.pdf", {"include"}, skip)["pdf_type"] == "other language copy"
+    assert skip == {P + "Grievance-Redressal-Policy-Hindi.pdf", P + "Fair-Practice-Code-Hindi.pdf"}
+    for u in (C + "Credit-Card-MITC-Hindi.pdf", C + "credit-card-mitc-odia.pdf", P + "Citizen-Charter-Tamil.pdf"):
+        d = decide(u, {"include"}, skip)
+        assert (d["scope"], d["pdf_type"]) == ("catalogue", "language-only document")     # listed, never read
+    assert decide(P + "Grievance-Redressal-Policy-Hindi.pdf", {"include"}, skip)["scope"] == "exclude"
+
+
+def test_language_rule_beats_content_folders():
+    t = "https://www.au.bank.in/pdf/terms-and-conditions/mitc-tamil.pdf"
+    s = "https://www.au.bank.in/content-fragmnets/pdf/service-fees/savings-account/Consolidated-SOC-Punjabi.pdf"
+    assert pdf_type(t) == pdf_type(s) == "other language copy"
+    assert pdf_type("https://www.au.bank.in/pdfs/au-forms/x/LAP-Agreement-tamil.pdf") == "forms"      # forms keep all
+    assert pdf_type("https://www.au.bank.in/content-fragmnets/pdf/service-fees/old/x-hindi.pdf") == "old version"
 
 
 def test_nul_bytes_removed():
     assert "\x00" not in to_markdown("T", ["Service\x00 fee"])
+
+
+@pytest.mark.parametrize("url,ptype,scope", [
+    ("https://www.au.bank.in/notice-board-language/secured-assets-possessed-under-the-sarfaesi-act/English.pdf",
+     "legal notice (personal data)", "exclude"),
+    ("https://www.au.bank.in/notice-board-language/master-direction-responsible-business-conduct/English.pdf",
+     "regulator document", "exclude"),
+    ("https://www.au.bank.in/notice-board-language/rtgs-neft-timings/English.pdf", "customer notice", "include"),
+])
+def test_notices_with_personal_data_or_regulator_text_skipped(url, ptype, scope):
+    assert pdf_type(url) == ptype and decide(url)["scope"] == scope
+
+
+def test_pages_that_repeat_the_whole_document_are_dropped():
+    from ingest.pdf_text import dedupe_markdown_pages, drop_repeated_pages
+    doc = "\n".join(f"Clause {i}: the cardholder shall pay dues on time." for i in range(40))
+    pages = [doc, doc, doc + "\nextra line", "Schedule of charges\n" + "\n".join(f"Fee {i}: Rs {i}00" for i in range(12))]
+    assert [bool(p) for p in drop_repeated_pages(pages)] == [True, False, False, True]
+    normal = ["Header\nFooter\n" + "\n".join(f"Page {n} line {i}" for i in range(20)) for n in range(3)]
+    assert all(drop_repeated_pages(normal))                       # shared header/footer only: all pages kept
+    md = to_markdown("T", drop_repeated_pages(pages))
+    assert md.count("## Page") == 2 and "## Page 4" in md
+    stored = "# T\n\n## Page 1\n\n" + doc + "\n\n## Page 2\n\n" + doc
+    assert dedupe_markdown_pages(stored).count("## Page") == 1
+
+
+A = "https://www.au.bank.in/pdfs/au-forms/account-opening-forms/"
+
+
+@pytest.mark.parametrize("name,title,lang", [
+    ("Term-deposit-form(English)-term_deposit_form(english)oct2025.pdf", "Term deposit form", "English"),
+    ("Termdepositformodia-termdepositformodiajuly2025.pdf", "Termdepositform", "Odia"),   # grouped by form_key
+    ("AOF-Individual-aofindividualshindijuly2025.pdf", "Aof individual", "Hindi"),
+    ("Vehicle-Loan-Application-Form-vehicle-loan-application-form-kannada.pdf", "Vehicle loan application form", "Kannada"),
+    ("Account-Closure-Form-accountclosureformenglish.pdf", "Account closure form", "English"),
+    ("Customer-Service-Menu.pdf", "Customer service menu", "English"),
+])
+def test_glued_form_names(name, title, lang):
+    from ingest.pdf_types import form_title, language_of
+    assert (form_title(A + name), language_of(A + name)) == (title, lang)
+
+
+def test_glued_language_copies_grouped():
+    from ingest.pdf_types import group_variants
+    g = group_variants([A + "Term-deposit-form(English)-term_deposit_form(english)oct2025.pdf",
+                        A + "Termdepositformodia-termdepositformodiajuly2025.pdf",
+                        A + "Termdepositformurdu-termdepositformurdujuly2025.pdf"])
+    assert list(g) == [("Account opening forms", "Term deposit form")]
+    assert set(g[("Account opening forms", "Term deposit form")]) == {"English", "Odia", "Urdu"}
+
+
+def test_custodian_is_not_odia():
+    from ingest.pdf_types import language_of
+    assert language_of(A + "custodian-declaration.pdf") == "English"
+
+
+def test_garbled_text_layer_goes_to_ocr():
+    from ingest.pdf_text import garbled
+    assert garbled("ఎయు స�దేశ సేవింగ�్ ఖాతా ఎయు పా� టినం") and not garbled("General terms and conditions of the bank.")
+
+
+def test_other_spellings_of_languages():
+    from ingest.pdf_types import language_of
+    assert language_of("https://www.au.bank.in/pdf/credit-card/MITC_SOC_CC_panjabi.pdf") == "Punjabi"
+    assert pdf_type("https://www.au.bank.in/pdf/credit-card/MITC_SOC_CC_panjabi.pdf") == "other language copy"

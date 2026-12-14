@@ -135,7 +135,6 @@ def merge_small(chunks: list[Chunk]) -> list[Chunk]:
     last_heading: dict[int, str] = {}
     for c in chunks:
         if c.kind == "text":
-            # c.text = "\n".join(l for l in c.text.splitlines() if not JUNK.match(l.strip())).strip()
             c.text = "\n".join(line for line in c.text.splitlines() if not JUNK.match(line.strip())).strip()
             if len(c.text) < 15:
                 continue
@@ -168,10 +167,13 @@ def build_header(c: Chunk) -> str:
     return "\n".join(lines)
 
 
-def chunk_page(url: str, title: str, text: str, breadcrumb: str = "", checked: date | None = None) -> list[Chunk]:
-    """One extracted page (Markdown) -> chunks with context headers."""
+def chunk_page(url: str, title: str, text: str, breadcrumb: str = "", checked: date | None = None,
+               ctype: str | None = None, effective: date | None = None) -> list[Chunk]:
+    """One extracted page (Markdown) -> chunks with context headers.
+    ctype: content type when already known (PDFs: from the PDF rules), else from the URL.
+    effective: the document's effective date, used for chunks that don't state their own."""
     text = clean_spaces(text)
-    ctype = content_type(url)
+    ctype = ctype or content_type(url)
     base = {"url": url, "title": title, "breadcrumb": breadcrumb, "content_type": ctype, "checked_date": checked}
     raw: list[Chunk] = []
     if len(text) < SMALL_PAGE and not re.search(r"^\|", text, re.M):
@@ -188,6 +190,6 @@ def chunk_page(url: str, title: str, text: str, breadcrumb: str = "", checked: d
                             for n, t in enumerate(parts, 1)]
     chunks = merge_small(raw)
     for c in chunks:
-        c.effective_date = effective_date(c.heading + "\n" + c.text)
+        c.effective_date = effective_date(c.heading + "\n" + c.text) or effective
         c.header = build_header(c)
     return chunks

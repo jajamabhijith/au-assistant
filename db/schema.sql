@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS pages (
 );
 CREATE INDEX IF NOT EXISTS pages_scope_idx ON pages (scope);
 ALTER TABLE pages ADD COLUMN IF NOT EXISTS extract_method TEXT;   -- PDFs: text | ocr | scanned, no OCR (Dec 15)
+ALTER TABLE pages ADD COLUMN IF NOT EXISTS dup_reason TEXT;       -- why canonical_url is set: alias | same text | covered by page
 
 -- Which page links to which PDF, refreshed by every crawl (Dec 15). A PDF is kept or skipped partly by where it is linked.
 CREATE TABLE IF NOT EXISTS pdf_links (
