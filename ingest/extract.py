@@ -92,7 +92,6 @@ def extract(html):
     for key, t in tables.items():
         md = md.replace(key, "\n" + t + "\n")
     md = re.sub(r"\n{3,}", "\n\n", md)
-    # md = "\n".join(l.rstrip() for l in md.splitlines()).strip()
     md = "\n".join(line.rstrip() for line in md.splitlines()).strip()
     info["links"] = links
     return md, info
@@ -127,10 +126,19 @@ def service_fee_md(html):
     return clean_spaces(md), info
 
 
+def page_title(html):
+    m = re.search(r"<title[^>]*>(.*?)</title>", html, re.S | re.I)
+    return re.sub(r"\s+", " ", m.group(1)).strip() if m else ""
+
+
 def extract_page(url, html):
     """Entry point for the pipeline: (markdown, info) with the right method for the page."""
     if url.rstrip("/").endswith("/service-fee"):
-        return service_fee_md(html)
-    md, info = extract(html)
-    info["breadcrumb"] = breadcrumb_from_jsonld(html)
-    return clean_spaces(md), info
+        md, info = service_fee_md(html)
+    else:
+        md, info = extract(html)
+        md = clean_spaces(md)
+        info["breadcrumb"] = breadcrumb_from_jsonld(html)
+    info["title"] = page_title(html)
+    info["words"] = len(md.split())
+    return md, info
