@@ -208,11 +208,15 @@ def ms(t0: float) -> int:
     return round((time.monotonic() - t0) * 1000)
 
 
+def initial_state(message: str = "", history: list[dict] | None = None, u=None) -> dict:
+    return {"message": message, "history": history or [], "u": u, "attempts": 0,
+            "tokens_in": 0, "tokens_out": 0, "notes": [], "timings": {}}
+
+
 def run(graph, message: str = "", history: list[dict] | None = None, u=None) -> tuple:
     """Invoke the graph for one message -> (Understanding, Answer)."""
     t0 = time.monotonic()
-    state = graph.invoke({"message": message, "history": history or [], "u": u, "attempts": 0,
-                          "tokens_in": 0, "tokens_out": 0, "notes": [], "timings": {}})
+    state = graph.invoke(initial_state(message, history, u))
     a = state["answer"]
     a.timings_ms["all"] = ms(t0)
     return state["u"], a

@@ -7,7 +7,7 @@ Hybrid search on the ACTIVE index version (Day 3, step 2).
 1. by meaning   the question's embedding (Gemini, task 'query') -> 40 nearest chunks (pgvector, iterative scan)
 2. by keywords  any important word of the question -> 40 best full-text matches (exact names: Zenith+, RTGS, LIT)
 3. merge        Reciprocal Rank Fusion (k = 60)
-4. ranking      prototype priority (core/ranking.py): rates > charges > product/support/policy > blogs; boosts for
+4. ranking      prototype priority (core/retrieval/ranking.py): rates > charges > product/support/policy > blogs; boosts for
                 the product the question names, for tables on rate/fee questions; at most 4 chunks per page
 Each result carries `similarity` (cosine, 0-1, from the meaning search) for the answer step's evidence check.
 """
@@ -18,8 +18,8 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
-from core.retrieval import ranking
 from core.common.text import STOP, tokens
+from core.retrieval import ranking
 
 CANDIDATES = 40          # from each of the two searches
 TOP_K = 8                # sources given to the answer step
@@ -100,6 +100,11 @@ class Searcher:
             vid = row[0] if row else None
             self._version = (time.monotonic(), vid)
         return vid
+
+    def current_version(self) -> int | None:
+        """The active index version (cached for a minute) - for answer-cache keys and readiness checks."""
+        with self._connect() as conn:
+            return self.active_version(conn)
 
     def query_vector(self, question: str) -> list[float]:
         key = question.strip().lower()
