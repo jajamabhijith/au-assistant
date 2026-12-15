@@ -27,7 +27,7 @@ from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 from core.config import ROOT, load_settings
-from core.dates import effective_date
+from core.common.dates import effective_date
 from ingest.extract import extract_page
 
 RAW_DIR = ROOT / "data" / "raw"

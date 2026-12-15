@@ -1,4 +1,4 @@
-from core.ranking import MAX_PER_DOC, name_matches, names_product, priority, rrf, select
+from core.retrieval.ranking import MAX_PER_DOC, name_matches, names_product, priority, rrf, select
 
 FEE = "https://www.au.bank.in/service-fee"
 
@@ -53,3 +53,9 @@ def test_select_caps_per_document_but_counts_fee_accounts_separately():
     fused = {cid: 1.0 - cid / 100 for cid in chunks}
     picked = [cid for cid, _ in select(chunks, fused, "debit card annual fee", k=6)]
     assert sum(1 for c in picked if c < 10) == MAX_PER_DOC and len(picked) == 6
+
+
+def test_pdf_suffix_does_not_block_the_name_boost():
+    from core.retrieval.ranking import names_product, product_name
+    c = {"url": "https://www.au.bank.in/pdf/ivy-salary/au-ivy-golf.pdf", "title": "Au ivy golf (PDF)", "heading": ""}
+    assert product_name(c) == "Au ivy golf" and names_product(c, "Ivy debit card golf benefit")

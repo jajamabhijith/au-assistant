@@ -12,9 +12,9 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
-from core.classify import content_type
-from core.dates import effective_date
-from core.text import clean_spaces
+from core.common.classify import content_type
+from core.common.dates import effective_date
+from core.common.text import clean_spaces
 
 TEXT_MAX = 1500        # characters per text chunk (cut only between paragraphs)
 TABLE_MAX = 4000       # characters per table chunk (~1,000 tokens)
@@ -167,6 +167,33 @@ def build_header(c: Chunk) -> str:
     return "\n".join(lines)
 
 
+TEASER = re.compile(r"^(au\s+)?(blogs?|articles?)$|^(related|latest|recent|more|popular|top)\s+(au\s+)?"
+                    r"(blogs?|articles?|posts?|reads?|stories)$|^(read|explore)\s+(our\s+)?(blogs?|articles?)$", re.I)
+
+
+def is_teaser(heading: str) -> bool:
+    """A 'related blogs' carousel on a product page ('Zenith+ Credit Card > AU Blogs > 4 Everyday Perks of the Laksya
+    card'): it carries the product's name in its header but says nothing about the product (Dec 15)."""
+    return any(TEASER.match(part.strip()) for part in (heading or "").split(" > "))
+
+
+def strip_teasers(md: str) -> str:
+    """Remove teaser sections (a heading like '## AU Blogs' and everything under it, up to the next heading of the
+    same or a higher level)."""
+    out, skip_level = [], 0
+    for line in md.splitlines():
+        m = re.match(r"^(#{1,6})\s+(.*)$", line)
+        if m:
+            level = len(m.group(1))
+            if skip_level and level <= skip_level:
+                skip_level = 0
+            if not skip_level and is_teaser(m.group(2)):
+                skip_level = level
+        if not skip_level:
+            out.append(line)
+    return "\n".join(out)
+
+
 def chunk_page(url: str, title: str, text: str, breadcrumb: str = "", checked: date | None = None,
                ctype: str | None = None, effective: date | None = None) -> list[Chunk]:
     """One extracted page (Markdown) -> chunks with context headers.
@@ -174,6 +201,8 @@ def chunk_page(url: str, title: str, text: str, breadcrumb: str = "", checked: d
     effective: the document's effective date, used for chunks that don't state their own."""
     text = clean_spaces(text)
     ctype = ctype or content_type(url)
+    if ctype not in ("blog", "campaign"):
+        text = strip_teasers(text)
     base = {"url": url, "title": title, "breadcrumb": breadcrumb, "content_type": ctype, "checked_date": checked}
     raw: list[Chunk] = []
     if len(text) < SMALL_PAGE and not re.search(r"^\|", text, re.M):

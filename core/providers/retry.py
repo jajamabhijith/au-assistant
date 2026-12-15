@@ -3,7 +3,7 @@
 import logging
 import time
 
-from core.keypool import KeyPool, NoKeyAvailable, is_daily_limit, is_rate_limit
+from core.providers.keypool import KeyPool, NoKeyAvailable, is_daily_limit, is_rate_limit
 from core.providers.base import ProviderError, QuotaExhausted
 
 log = logging.getLogger(__name__)

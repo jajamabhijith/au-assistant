@@ -1,0 +1,40 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	understand(understand)
+	route(route)
+	fixed_reply(fixed_reply)
+	search(search)
+	not_found(not_found)
+	generate(generate)
+	verify(verify)
+	unverified(unverified)
+	error_reply(error_reply)
+	finalize(finalize)
+	wrap_up(wrap_up)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> understand;
+	error_reply --> wrap_up;
+	finalize --> wrap_up;
+	fixed_reply --> wrap_up;
+	generate -.-> error_reply;
+	generate -.-> unverified;
+	generate -.-> verify;
+	not_found --> wrap_up;
+	route -.-> fixed_reply;
+	route -.-> search;
+	search -.-> generate;
+	search -.-> not_found;
+	understand --> route;
+	unverified --> wrap_up;
+	verify -.-> finalize;
+	verify -.-> generate;
+	verify -.-> unverified;
+	wrap_up --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc

@@ -1,6 +1,6 @@
 import pytest
 
-from core.classify import content_type
+from core.common.classify import content_type
 
 R = "https://www.au.bank.in"
 

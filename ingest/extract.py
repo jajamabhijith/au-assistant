@@ -98,7 +98,7 @@ def extract(html):
 
 
 def clean_spaces(text):
-    from core.text import clean_spaces as _c
+    from core.common.text import clean_spaces as _c
     return _c(text)
 
 

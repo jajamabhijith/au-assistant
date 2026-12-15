@@ -3,7 +3,7 @@
 import math
 import time
 
-from core.keypool import KeyPool
+from core.providers.keypool import KeyPool
 from core.providers.retry import call_with_keys
 
 TASK = {"query": "RETRIEVAL_QUERY", "passage": "RETRIEVAL_DOCUMENT"}

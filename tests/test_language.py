@@ -1,6 +1,6 @@
 import pytest
 
-from core.language import conversation_language, detect_language, reply_instruction
+from core.common.language import conversation_language, detect_language, reply_instruction
 
 
 @pytest.mark.parametrize("text,expected", [
@@ -22,3 +22,13 @@ def test_short_follow_up_keeps_language():
 def test_reply_instruction():
     assert "Devanagari" in reply_instruction("hindi", "devanagari")
     assert reply_instruction("tamil", "other").startswith("the same language")
+
+
+def test_explicit_language_request_wins_and_sticks():
+    from core.common.language import conversation_language
+    assert conversation_language("yeh Hindi mein batao", ["FD rates?"]) == ("hindi", "devanagari")
+    assert conversation_language("aur 3 saal ke liye?", ["FD rates?", "yeh Hindi mein batao"]) == ("hindi", "devanagari")
+    assert conversation_language("ok, now in English please", ["Hindi mein batao"]) == ("english", "latin")
+    assert conversation_language("What about RD?", ["Hindi mein batao", "now in English please"]) == ("english", "latin")
+    assert conversation_language("हिंदी में बताइए", []) == ("hindi", "devanagari")
+    assert conversation_language("Is Hindi support available in the app?", []) == ("english", "latin")

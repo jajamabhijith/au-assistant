@@ -17,7 +17,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-from core.classify import content_type
+from core.common.classify import content_type
 from core.config import load_settings
 from ingest.scope import scope_for, section_for
 

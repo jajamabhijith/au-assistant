@@ -1,6 +1,6 @@
 import pytest
 
-from core.keypool import KeyPool, NoKeyAvailable, is_daily_limit, is_rate_limit
+from core.providers.keypool import KeyPool, NoKeyAvailable, is_daily_limit, is_rate_limit
 
 
 class Clock:

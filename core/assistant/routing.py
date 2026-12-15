@@ -1,0 +1,143 @@
+"""
+Routing (Day 3, step 6): special cases before / alongside the grounded answer.
+
+Fixed reply - no search, no model call:
+  greeting      'hi', 'namaste'                         -> welcome + example questions
+  thanks        'thanks', 'dhanyavad', 'bye'            -> short reply
+  out_of_scope  weather, cricket, films ...             -> 'only AU Bank topics'
+  no_advice     stock tips, crypto, 'which shares'      -> 'no investment advice; here is what AU offers'
+  personal      'my balance', 'my statement', 'my transactions' (the customer's own data, not how-to)
+                -> we can't see accounts: AU 0101 app / net banking / customer care
+
+Grounded answer + action buttons:
+  urgent        lost / stolen card, fraud, unauthorised transaction, hacked  -> customer care first, report page
+  complaint     complaint, grievance, escalate, ombudsman                     -> raise-complaint page, customer care
+  service       change mobile / address / email, update KYC, nominee, close account -> contact options
+  apply         open / apply for an account, card, loan, FD               -> the product page the answer cites
+  answer        everything else
+
+Detection runs on the masked message AND the English search query (Hindi/Hinglish are rewritten to English).
+Every action URL is checked against the crawled pages (must exist, not removed) - a link AU doesn't have is never
+shown. Customer care is a phone link.
+"""
+
+import re
+from dataclasses import dataclass, field
+
+from core.answering.replies import CARE
+
+SITE = "https://www.au.bank.in"
+CARE_ACTION = {"label": "Call customer care", "url": "tel:" + CARE.replace(" ", ""), "kind": "call"}
+CANDIDATE_LINKS = {           # checked against the pages table; missing ones are dropped
+    "report": [SITE + "/report-unauthorised-transactions"],
+    "complaint": [SITE + "/support/contact-us/raise-complaint", SITE + "/support/contact-us/grievance-redressal",
+                  SITE + "/grievance-redressal"],
+    "contact": [SITE + "/support/contact-us", SITE + "/contact-us"],
+    "app": [SITE + "/personal-banking/digital-banking/au-0101-mobile-banking-app",
+            SITE + "/personal-banking/digital-banking/au-0101"],
+    "netbanking": [SITE + "/personal-banking/digital-banking/au-0101/au-0101-netbanking"],
+    "video": [SITE + "/personal-banking/digital-banking/video-banking", SITE + "/video-banking"],
+    "safe": [SITE + "/safe-banking"],
+}
+LABELS = {"report": "Report unauthorised transaction", "complaint": "Raise a complaint", "contact": "Contact us",
+          "app": "AU 0101 app", "netbanking": "AU 0101 NetBanking", "video": "Video banking",
+          "safe": "Safe banking tips", "apply": "Go to the product page"}
+
+FIXED = {"greeting", "thanks", "out_of_scope", "no_advice", "personal"}
+
+GREETING = re.compile(r"^\s*(hi+|hello+|hey+|hii+|namaste|namaskar|good\s+(morning|afternoon|evening)|hola|yo|"
+                      r"नमस्ते|नमस्कार|हेलो)\b[\s!.,]*(there|ji|sir|madam|bot|auro)?[\s!.?]*$", re.I)
+THANKS = re.compile(r"^\s*(thanks?|thank\s+you|thx|ty|dhanyavaa?d|shukriya|ok(ay)?\s+thanks?|bye|goodbye|"
+                    r"धन्यवाद|शुक्रिया)\b[\s!.,]*(so\s+much|a\s+lot|ji|bye)?[\s!.]*$", re.I)
+OUT_OF_SCOPE = re.compile(
+    r"\b(weather|temperature\s+(in|today)|cricket|ipl|match\s+score|football|movie|film|song|lyrics|recipe|"
+    r"horoscope|astrology|joke|poem|politics|election|prime\s+minister|write\s+(a\s+)?(code|program|essay)|"
+    r"python\s+code)\b", re.I)
+INVESTMENT_TIPS = re.compile(r"\b(which\s+stocks?|stock\s+tips?|share\s+price|shares?\s+to\s+buy|"
+                             r"crypto(currency)?|bitcoin|multibagger|intraday)\b", re.I)
+HOW_TO = re.compile(r"\b(how|kaise|kaisa|steps?|process|procedure|where\s+can|can\s+i|what\s+is\s+the\s+way)\b|कैसे", re.I)
+PERSONAL = re.compile(
+    r"\b(my|mera|meri|mere|mujhe\s+mera)\b.{0,25}\b(balance|statement|transactions?|last\s+\d+\s+transactions|"
+    r"emi\s+(due|amount)|loan\s+(status|balance|outstanding)|application\s+status|credit\s+limit|reward\s+points?\s+balance|"
+    r"cibil|credit\s+score)\b|\bcheck\s+(my\s+)?balance\b|\bbalance\s+(kitna|batao|check)\b|मेरा\s+बैलेंस|मेरी\s+शेष", re.I)
+URGENT = re.compile(r"\b(lost|stolen|theft|misplaced|fraud|scam|hacked|unauthori[sz]ed|phishing|cheated|"
+                    r"money\s+(debited|deducted|gone)\s+without|kho\s+gaya|kho\s+gayi|chori|dhokha)\b|खो\s+गया|चोरी|धोखा", re.I)
+COMPLAINT = re.compile(r"\b(complaint|complain|grievance|escalat\w*|ombudsman|not\s+resolved|shikayat)\b|शिकायत", re.I)
+SERVICE = re.compile(
+    r"\b(change|update|modify|correct|add|link)\b.{0,25}\b(mobile|phone|number|address|email|kyc|pan|aadhaa?r|nominee|"
+    r"name|signature|dob|date\s+of\s+birth)\b|\bre-?kyc\b|\bclose\s+(my\s+)?(account|fd|card)\b|\bbadalna\b", re.I)
+APPLY = re.compile(r"\b(apply|open|opening|get)\b.{0,20}\b(account|card|loan|fd|fixed\s+deposit|rd|locker|demat)\b"
+                   r"|\b(account|khata)\s+kholna\b", re.I)
+
+
+@dataclass
+class Route:
+    name: str
+    fixed: bool = False
+    actions: list[dict] = field(default_factory=list)
+
+
+def detect(masked: str, search_query: str) -> str:
+    text = f"{masked}\n{search_query}"
+    if GREETING.match(masked):
+        return "greeting"
+    if THANKS.match(masked):
+        return "thanks"
+    if URGENT.search(text):
+        return "urgent"                       # before 'personal': 'my card is stolen' is urgent, not a data request
+    if PERSONAL.search(text) and not HOW_TO.search(text):
+        return "personal"
+    if INVESTMENT_TIPS.search(text):
+        return "no_advice"
+    if OUT_OF_SCOPE.search(text):
+        return "out_of_scope"
+    if COMPLAINT.search(text):
+        return "complaint"
+    if SERVICE.search(text):
+        return "service"
+    if APPLY.search(text):
+        return "apply"
+    return "answer"
+
+
+ROUTE_ACTIONS = {
+    "urgent": ["care", "report", "safe"],
+    "complaint": ["complaint", "care", "contact"],
+    "service": ["video", "app", "contact", "care"],
+    "personal": ["app", "netbanking", "care"],
+    "apply": ["apply", "contact"],
+}
+
+
+class Router:
+    def __init__(self, settings=None, connect=None, verify: bool = True):
+        self.links: dict[str, str] = {}
+        if verify:
+            from core.db import connect as db_connect
+            conn_factory = connect or (lambda: db_connect(settings))
+            wanted = [u for urls in CANDIDATE_LINKS.values() for u in urls]
+            with conn_factory() as conn:
+                live = {r[0] for r in conn.execute(
+                    "SELECT url FROM pages WHERE url = ANY(%s) AND removed_at IS NULL", (wanted,)).fetchall()}
+        else:
+            live = {u for urls in CANDIDATE_LINKS.values() for u in urls}
+        for key, urls in CANDIDATE_LINKS.items():
+            hit = next((u for u in urls if u in live), None)
+            if hit:
+                self.links[key] = hit
+
+    def route(self, masked: str, search_query: str) -> Route:
+        name = detect(masked, search_query)
+        return Route(name, fixed=name in FIXED, actions=self.actions(name))
+
+    def actions(self, name: str, cited_url: str | None = None) -> list[dict]:
+        out = []
+        for key in ROUTE_ACTIONS.get(name, []):
+            if key == "care":
+                out.append(dict(CARE_ACTION))
+            elif key == "apply":
+                if cited_url:
+                    out.append({"label": LABELS["apply"], "url": cited_url, "kind": "link"})
+            elif key in self.links:
+                out.append({"label": LABELS[key], "url": self.links[key], "kind": "link"})
+        return out

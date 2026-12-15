@@ -6,7 +6,7 @@ A chunk is a dict with at least: url, title, heading, kind ('text'|'table'|'faq'
 
 import re
 
-from core.text import word_set
+from core.common.text import word_set
 
 RRF_K = 60               # standard Reciprocal Rank Fusion constant
 MAX_PER_DOC = 4          # at most 4 chunks per page (each account on the fee page counts as its own page)
@@ -36,7 +36,8 @@ def product_name(chunk: dict) -> str:
     """The product a chunk is about: the account name on the fee page, otherwise the page title."""
     if FEE_SUFFIX in chunk.get("heading", ""):
         return chunk["heading"].split(FEE_SUFFIX)[0].strip()
-    return re.sub(r"\s*\|.*$", "", chunk.get("title") or "").strip()
+    title = re.sub(r"\s*\|.*$", "", chunk.get("title") or "").strip()
+    return re.sub(r"\s*\((pdf|notice|form|document)\)$", "", title, flags=re.I).strip()   # 'Au ivy golf (PDF)' -> 'Au ivy golf'
 
 
 def doc_key(chunk: dict) -> str:

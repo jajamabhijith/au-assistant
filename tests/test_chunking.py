@@ -49,3 +49,15 @@ def test_big_table_split_by_rows_header_repeated():
     for p in parts:
         assert len(p) <= TABLE_MAX and p.startswith("w.e.f. 1st Sep 2026\n| Account | Fee |\n|---|---|")
     assert sum(p.count("Account number") for p in parts) == 200
+
+
+def test_blog_teasers_on_product_pages_are_dropped():
+    from ingest.chunking import is_teaser
+    assert is_teaser("Zenith⁺ Credit Card > AU Blogs > 4 Everyday Perks That Make the AU Laksya Credit Card Worth Carrying")
+    assert is_teaser("AU ivy Salary Account > Blogs > What is Re-KYC?")
+    assert is_teaser("Savings Account > Related Articles")
+    assert not is_teaser("Zenith⁺ Credit Card > Things to know > Fees and charges")
+    assert not is_teaser("Blogs about savings: how to plan")          # a real heading, not just 'Blogs'
+    text = "# Zenith+ Credit Card\n\n## Fees and charges\n\nAnnual fee Rs 2,999.\n\n## AU Blogs\n\n### Laksya perks\n\nRead more"
+    cs = chunk_page("https://www.au.bank.in/premium-banking/credit-cards/zenith-plus-credit-card", "Zenith+", text)
+    assert all("Laksya" not in c.text for c in cs) and any("2,999" in c.text for c in cs)

@@ -1,4 +1,4 @@
-from core.prompts import SYSTEM_PROMPT, format_sources
+from core.answering.prompts import SYSTEM_PROMPT, format_sources
 
 
 def test_table_labelled_and_date_filled():

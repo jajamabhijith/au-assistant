@@ -87,14 +87,23 @@ def drop_garbled(chunks: list[tuple[int, Chunk]]) -> tuple[list[tuple[int, Chunk
     return kept, dropped
 
 
+def section_of(heading: str) -> str:
+    """The heading without its first part (the page title): 'Green FD > 2) For Senior Citizen' -> '2) For Senior Citizen'."""
+    parts = [p.strip() for p in (heading or "").split(" > ")]
+    return " > ".join(parts[1:]).lower()
+
+
 def drop_repeated_chunks(chunks: list[tuple[int, Chunk]]) -> tuple[list[tuple[int, Chunk]], int]:
-    """A chunk whose text (ignoring spacing and case) already appeared in an earlier chunk is dropped: near-identical
-    documents (two versions of the same T&C) and boilerplate repeated on many pages are indexed once.
+    """A chunk whose text AND section (ignoring spacing and case) already appeared is dropped: near-identical
+    documents (two copies of the same T&C) and boilerplate repeated on many pages are indexed once.
+    The section counts because the same rows under another heading mean another product (Dec 15: the regular
+    senior citizen FD table has the same rates as the Green FD one and was dropped as a 'repeat').
     Documents come in preferred order (web page before PDF, include before low, shorter URL), so the best copy wins."""
     seen: set[str] = set()
     out, dropped = [], 0
     for pid, c in chunks:
-        key = hashlib.sha256(re.sub(r"\s+", " ", c.text).strip().lower().encode("utf-8")).hexdigest()
+        norm = re.sub(r"\s+", " ", c.text).strip().lower()
+        key = hashlib.sha256((section_of(c.heading) + "\n" + norm).encode("utf-8")).hexdigest()
         if key in seen:
             dropped += 1
             continue

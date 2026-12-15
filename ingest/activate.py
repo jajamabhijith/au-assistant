@@ -18,7 +18,7 @@ import re
 import time
 
 from core.config import load_settings
-from core.text import STOP
+from core.common.text import STOP
 
 MIN_SHARE_OF_ACTIVE = 0.8      # a new version may not have fewer than 80% of the active version's chunks
 MIN_SEARCH_PASS = 0.8          # share of smoke questions that must find their page

@@ -2,7 +2,7 @@
 
 import time
 
-from core.keypool import KeyPool
+from core.providers.keypool import KeyPool
 from core.providers.base import LLMResult, ProviderError
 from core.providers.retry import call_with_keys
 

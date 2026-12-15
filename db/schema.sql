@@ -138,6 +138,15 @@ CREATE TABLE IF NOT EXISTS messages (
     cost_estimate   NUMERIC(12, 6)
 );
 CREATE INDEX IF NOT EXISTS messages_conv_idx ON messages (conversation_id, at);
+-- Day 3 (Dec 15): what the admin view and the evaluation need per message
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS last_at TIMESTAMPTZ;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS language TEXT;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS status TEXT;              -- answered | not_found | unverified | guarded
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS pii_kinds TEXT[];         -- kinds of personal data masked (never values)
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS follow_ups JSONB;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS timings JSONB;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS notes JSONB;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS index_version BIGINT;
 
 CREATE TABLE IF NOT EXISTS feedback (
     id              BIGSERIAL PRIMARY KEY,

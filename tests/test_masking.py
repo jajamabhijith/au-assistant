@@ -1,6 +1,6 @@
 import pytest
 
-from core.masking import OUTPUT_SKIP, luhn_ok, mask_pii, scrub_numbers
+from core.common.masking import OUTPUT_SKIP, luhn_ok, mask_pii, scrub_numbers
 
 MASKED = [
     ("My account number is 2201234567890123, why was 500 rupees debited?", "[ACCOUNT NUMBER]", "account number"),

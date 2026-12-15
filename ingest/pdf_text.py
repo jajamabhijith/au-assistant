@@ -2,18 +2,21 @@
 
 import io
 import re
+import unicodedata
 
 MIN_WORDS_PER_PAGE = 30          # below this on average, the PDF is treated as scanned (Dec 6 rule)
-SYMBOLS = re.compile(r"[^\w\s|\-.,:;()%/₹&'\"+]")    # table bars, dashes and normal punctuation don't count
+ODD = {"So", "Co", "Cn", "Cs"}     # other symbols (icons, ©), private use (icon fonts), unassigned, surrogates
 
 
 def garbled(text: str) -> bool:
-    """Text that extracted as broken glyphs ('स�दे') or mostly symbols (a PDF font without a proper character map).
-    0.5%+ replacement marks or 30%+ odd symbols. Normal text - English, OCR, proper Hindi - has neither."""
-    t = text.strip()
+    """Text that extracted as broken glyphs ('स�दे') or icon-font characters (a PDF font without a proper character map).
+    0.5%+ replacement marks '�', or 30%+ characters that never appear in real text. Letters of any script, Indian
+    vowel signs, digits, punctuation, ₹ and maths signs all count as normal (Dec 15: vowel signs were miscounted)."""
+    t = "".join(text.split())
     if not t:
         return True
-    return t.count("\ufffd") / len(t) > 0.005 or len(SYMBOLS.findall(t)) / len(t) > 0.3
+    odd = sum(unicodedata.category(ch) in ODD for ch in t)
+    return t.count("\ufffd") / len(t) > 0.005 or odd / len(t) > 0.3
 
 
 def text_layer(pdf: bytes) -> list[str]:

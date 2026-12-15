@@ -24,7 +24,7 @@ from urllib.parse import unquote, urljoin, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from core.config import ROOT, load_settings  # noqa: E402
 from core.db import connect  # noqa: E402
-from core.text import word_set  # noqa: E402
+from core.common.text import word_set  # noqa: E402
 from ingest.compare import new_facts, verdict  # noqa: E402
 from ingest.pdf_types import file_stem, pdf_type  # noqa: E402
 

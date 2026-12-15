@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from core.dates import effective_date
+from core.common.dates import effective_date
 
 
 @pytest.mark.parametrize("text,expected", [

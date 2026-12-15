@@ -5,7 +5,7 @@ anything beyond the HTML page that links to it. Also useful later for near-dupli
 
 import re
 
-from core.text import tokens
+from core.common.text import tokens
 
 NUM = re.compile(r"(?:rs\.?\s*|₹\s*)?\d[\d,]*(?:\.\d+)?\s*%?", re.I)
 MIN_LINE_WORDS = 6        # shorter lines are headings / labels, not facts
