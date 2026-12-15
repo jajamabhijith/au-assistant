@@ -53,8 +53,9 @@ OUT_OF_SCOPE = re.compile(
     r"\b(weather|temperature\s+(in|today)|cricket|ipl|match\s+score|football|movie|film|song|lyrics|recipe|"
     r"horoscope|astrology|joke|poem|politics|election|prime\s+minister|write\s+(a\s+)?(code|program|essay)|"
     r"python\s+code)\b", re.I)
-INVESTMENT_TIPS = re.compile(r"\b(which\s+stocks?|stock\s+tips?|share\s+price|shares?\s+to\s+buy|"
-                             r"crypto(currency)?|bitcoin|multibagger|intraday)\b", re.I)
+INVESTMENT_TIPS = re.compile(r"\b(which\s+(stocks?|shares?|crypto\w*|coins?)|stock\s+tips?|share\s+price|"
+                             r"shares?\s+to\s+buy|(should|can)\s+i\s+(buy|invest\s+in)\s+(stocks?|shares?|crypto\w*|"
+                             r"bitcoin)|multibagger|intraday\s+tips?)\b", re.I)    # 'does AU offer crypto?' is NOT advice
 HOW_TO = re.compile(r"\b(how|kaise|kaisa|steps?|process|procedure|where\s+can|can\s+i|what\s+is\s+the\s+way)\b|कैसे", re.I)
 PERSONAL = re.compile(
     r"\b(my|mera|meri|mere|mujhe\s+mera)\b.{0,25}\b(balance|statement|transactions?|last\s+\d+\s+transactions|"

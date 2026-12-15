@@ -6,6 +6,8 @@ Hybrid search on the ACTIVE index version (Day 3, step 2).
 
 1. by meaning   the question's embedding (Gemini, task 'query') -> 40 nearest chunks (pgvector, iterative scan)
 2. by keywords  any important word of the question -> 40 best full-text matches (exact names: Zenith+, RTGS, LIT)
+3. rate tables   rate / fee questions only: exact meaning search over just the rates / charges TABLES (a few hundred),
+                 so a table of numbers competes with other tables, not with 19,000 chunks of prose (Dec 15)
 3. merge        Reciprocal Rank Fusion (k = 60)
 4. ranking      prototype priority (core/retrieval/ranking.py): rates > charges > product/support/policy > blogs; boosts for
                 the product the question names, for tables on rate/fee questions; at most 4 chunks per page
@@ -14,6 +16,7 @@ Each result carries `similarity` (cosine, 0-1, from the meaning search) for the 
 
 import argparse
 import re
+import sys
 import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -25,18 +28,45 @@ CANDIDATES = 40          # from each of the two searches
 TOP_K = 8                # sources given to the answer step
 VERSION_TTL_S = 60       # re-check which index version is active at most once a minute
 QUERY_CACHE = 2000       # query embeddings kept in memory (Redis-backed cache comes with the API step)
+TABLE_CANDIDATES = 60    # rate tables scored exactly; the plain (non Green/Bulk/FCNR...) ones are kept ...
+TABLE_KEEP = 8           # ... up to this many, as a third ranked list,
+TABLE_MARGIN = 0.05      # ... and only those within this similarity of the best plain table: the asked product's
+                         # tables stand out (savings 0.765 vs FD 0.652), so other products' tables stay out (Dec 15)
 RARE_SHARE = 0.03        # a word in under 3% of chunks is 'rare' (a name: zenith, rtgs, ivy) -> required
 MIN_RARE_HITS = 10       # fewer chunks with ALL rare words -> fall back to any rare word, then any word
 COLS = ["id", "url", "title", "heading", "kind", "content_type", "effective_date", "checked_date", "header", "text"]
 
 
+# Question filler: words that say HOW someone asks, not WHAT about. They are uncommon in bank pages, so without
+# this list they count as 'rare' and wrongly decide which chunks qualify ('...does AU Bank give on a 2 year FD').
+# Query side only - the index is unchanged. Not here on purpose: 'current' (current account), 'offer' (card offers).
+QUERY_FILLER = set("""give gives given giving provide provides provided providing right now currently today
+latest nowadays presently know want need like let could would should kindly am us we they
+them their there have has had any much many also just please hi hello hey sir madam
+hai hain kya ka ki ke ko se mujhe batao bataiye bataye chahiye""".split())
+
+
+# Short forms people type -> the words the pages use ('FD' questions must match 'Fixed Deposit' headers).
+# Added next to the short form, which is kept. Query side only.
+ABBREVIATIONS = {"fd": ("fixed", "deposit"), "fds": ("fixed", "deposit"), "rd": ("recurring", "deposit"),
+                 "rds": ("recurring", "deposit"), "byaj": ("interest",), "byaaj": ("interest",),
+                 "nri": ("nre", "nro")}
+
+
 def query_words(question: str) -> list[str]:
-    """tsquery-safe words: letters/digits only ('7.60%' -> '7', '60'); keeps FD, RD, KYC; drops stop words."""
+    """tsquery-safe words: letters/digits only ('7.60%' -> '7', '60'); keeps FD, RD, KYC; drops stop words
+    and question filler ('give', 'right now', 'batao')."""
     words = []
     for t in tokens(question):
         for w in re.findall(r"[a-z0-9]+", t):
+            if w in QUERY_FILLER:
+                continue
             if w not in STOP and w != "au" and (len(w) > 1 or w.isdigit()) and w not in words:
                 words.append(w)
+    for w in list(words):
+        for extra in ABBREVIATIONS.get(w, ()):
+            if extra not in words:
+                words.append(extra)
     return words
 
 
@@ -190,20 +220,39 @@ class Searcher:
             t2 = time.monotonic()
             word_ids, keyword_used = self.keyword_search(conn, vid, question)
             timings["keywords"] = round((time.monotonic() - t2) * 1000)
-            ids = list(dict.fromkeys([r[0] for r in meaning] + word_ids))
+            rq = rank_query or question
+            table_rows = []
+            types = ranking.number_types(rq)
+            if types:
+                t3 = time.monotonic()
+                conn.execute("SET enable_indexscan = off")     # exact: the vector index would skip filtered rows
+                table_rows = conn.execute("""SELECT id, 1 - (embedding <=> %s::vector) FROM chunks
+                                             WHERE index_version = %s AND kind = 'table' AND content_type = ANY(%s)
+                                             ORDER BY embedding <=> %s::vector LIMIT %s""",
+                                          (lit, vid, types, lit, TABLE_CANDIDATES)).fetchall()
+                conn.execute("RESET enable_indexscan")
+                timings["tables"] = round((time.monotonic() - t3) * 1000)
+            ids = list(dict.fromkeys([r[0] for r in meaning] + word_ids + [r[0] for r in table_rows]))
             rows = conn.execute(f"SELECT {', '.join(COLS)} FROM chunks WHERE id = ANY(%s)", (ids,)).fetchall() if ids else []
             accounts = self.fee_accounts(conn, vid)
         chunks = {r[0]: dict(zip(COLS, r, strict=True)) for r in rows}
-        sim = {cid: float(s) for cid, s in meaning}
+        sim = {cid: float(s) for cid, s in table_rows}
+        sim.update({cid: float(s) for cid, s in meaning})
         m_rank = {cid: n + 1 for n, (cid, _) in enumerate(meaning)}
         w_rank = {cid: n + 1 for n, cid in enumerate(word_ids)}
-        fused = ranking.rrf([cid for cid, _ in meaning], word_ids)
-        rq = rank_query or question
+        # third list: plain tables only - Green / Bulk / Business / FCNR tables still compete through the other two
+        plain = [(cid, float(s)) for cid, s in table_rows
+                 if cid in chunks and ranking.segment_penalty(chunks[cid], rq) == 1.0]
+        best_table = plain[0][1] if plain else 0.0
+        tables = [cid for cid, s in plain if s >= best_table - TABLE_MARGIN][:TABLE_KEEP]
+        t_rank = {cid: n + 1 for n, cid in enumerate(tables)}
+        fused = ranking.rrf([cid for cid, _ in meaning], word_ids, tables)
         picked = ranking.select(chunks, fused, rq, k, ranking.named_accounts(accounts, rq))
         sources = []
         for cid, score in picked:
             c = chunks[cid]
-            c.update(score=round(score, 5), similarity=sim.get(cid), meaning_rank=m_rank.get(cid), keyword_rank=w_rank.get(cid))
+            c.update(score=round(score, 5), similarity=sim.get(cid), meaning_rank=m_rank.get(cid),
+                     keyword_rank=w_rank.get(cid), table_rank=t_rank.get(cid))
             sources.append(c)
         timings["total"] = round((time.monotonic() - t0) * 1000)
         return SearchResult(question, vid, sources, timings, keyword_used)
@@ -215,6 +264,10 @@ def main(argv=None):
     ap.add_argument("--k", type=int, default=TOP_K)
     ap.add_argument("--debug", action="store_true", help="also print the start of each source's text")
     args = ap.parse_args(argv)
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")      # Windows: '> file.txt' would fail on '₹'
+    except Exception:
+        pass
     from core.config import load_settings
     res = Searcher(load_settings()).search(args.question, args.k)
     if res.version is None:
@@ -224,7 +277,8 @@ def main(argv=None):
         sim = f"{s['similarity']:.3f}" if s["similarity"] is not None else "  -  "
         date = s["effective_date"] or (f"checked {s['checked_date']}" if s["checked_date"] else "")
         print(f"\nS{n}  score {s['score']:.4f}  sim {sim}  ranks meaning {s['meaning_rank'] or '-'} / "
-              f"keywords {s['keyword_rank'] or '-'}  [{s['content_type']}, {s['kind']}] {date}")
+              f"keywords {s['keyword_rank'] or '-'} / tables {s.get('table_rank') or '-'}  "
+              f"[{s['content_type']}, {s['kind']}] {date}")
         print(f"    {(s['title'] or '')[:90]}")
         if s["heading"]:
             print(f"    > {s['heading'][:110]}")

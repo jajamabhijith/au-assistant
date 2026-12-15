@@ -23,6 +23,7 @@ from core.assistant.routing import Router, detect
     ("What is the weather in Delhi?", "What is the weather in Delhi?", "out_of_scope"),
     ("Which stocks should I buy?", "Which stocks should I buy?", "no_advice"),
     ("Should I buy bitcoin?", "Should I buy bitcoin?", "no_advice"),
+    ("Does AU Bank offer cryptocurrency trading accounts?", "Does AU Bank offer cryptocurrency trading accounts?", "answer"),
     ("What is the Zenith+ annual fee?", "What is the Zenith+ annual fee?", "answer"),
     ("hi, what are the FD rates?", "What are the FD rates?", "answer"),                  # not just a greeting
 ])

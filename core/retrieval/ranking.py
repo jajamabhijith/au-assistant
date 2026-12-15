@@ -20,6 +20,23 @@ INTENT_BOOST = [
     (re.compile(r"\b(document|documents|kyc|id proof|address proof|proof|dastavez|दस्तावेज़)\b", re.I), "policy", 1.3),
 ]
 NAME_BOOST = 1.4         # the product the question names
+SEGMENT_PENALTY = 0.6    # bulk-deposit (>= 3 crore) or business pages, when the question doesn't ask for them (Dec 15)
+BULK_PAGE = re.compile(r"bulk|amount\s+greater\s+than\s+or\s+equal\s+to\s+₹?\s*3\s*cr", re.I)
+BULK_ASK = re.compile(r"\bbulk\b|\bcrores?\b|\bcr\b|non[-\s]?callable|callable", re.I)
+GREEN_PAGE = re.compile(r"green|planet[-\s]?first", re.I)
+GREEN_ASK = re.compile(r"green|planet\s*first|eco|sustainab|environment", re.I)
+# Variants of the plain FD tables: non-callable (1 crore+) and monthly payout / monthly discounted - matched on the
+# section heading, and on the URL/title of rate NOTICES ('domestic-non-callable-retail-fd-rates').
+VARIANT_SECTION = re.compile(r"non[-\s]?callable|monthly[-\s]?(payout|discounted)", re.I)
+VARIANT_ASK = re.compile(r"callable|monthly|payout|\bcrores?\b|\bcr\b|mahina|mahine|masik|मासिक", re.I)
+# Foreign-currency (FCNR) deposits: matched on URL/title only - regular FD headings also say 'NRE/NRO'.
+FCNR_PAGE = re.compile(r"fcnr|foreign[-\s]currency", re.I)
+FCNR_ASK = re.compile(r"fcnr|foreign\s+currency|\bnri\b|\busd\b|dollar|\bgbp\b|pound|\beur\b|euro|\bcad\b|"
+                      r"\baud\b|\bsgd\b|\bjpy\b|\bchf\b|\bhkd\b", re.I)
+BUSINESS_PAGE = re.compile(r"/business-banking/|business[-\s]app|/business/|\bbusiness\b|\bcorporate\b|\bcommercial\b",
+                           re.I)
+BUSINESS_ASK = re.compile(r"\b(business|current\s+account|company|firm|corporate|commercial|msme|sme|merchant|"
+                          r"proprietor|trade)\b", re.I)
 OTHER_ACCOUNT = 0.5      # fee chunks of a different account when the question names one
 TABLE_BOOST = 1.4        # rate/fee question: the answer is in a table, not in the notes around it
 TERMS_PENALTY = 0.6      # ... and "Terms and Conditions" text is rarely the answer
@@ -62,9 +79,42 @@ def names_product(chunk: dict, query: str) -> bool:
     return name_matches(product_name(chunk), query) or name_matches(slug, query)
 
 
+def segment_penalty(chunk: dict, query: str) -> float:
+    """Bulk-deposit (>= 3 crore), business, Green FD and FCNR pages answer a plain question with the wrong table -
+    unless the question asks for them."""
+    where = f"{chunk.get('url', '')} {chunk.get('title', '')} {chunk.get('heading', '')}"
+    if BULK_PAGE.search(where) and not BULK_ASK.search(query):
+        return SEGMENT_PENALTY
+    if BUSINESS_PAGE.search(where) and not BUSINESS_ASK.search(query):
+        return SEGMENT_PENALTY
+    if GREEN_PAGE.search(where) and not GREEN_ASK.search(query):
+        return SEGMENT_PENALTY                      # a plain 'FD' question means the regular FD tables
+    if FCNR_PAGE.search(f"{chunk.get('url', '')} {chunk.get('title', '')}") and not FCNR_ASK.search(query):
+        return SEGMENT_PENALTY                      # rupee FD question -> not the foreign-currency tables
+    if VARIANT_SECTION.search(where) and not VARIANT_ASK.search(query):
+        return SEGMENT_PENALTY                      # plain FD question -> not the non-callable / monthly-payout table
+    return 1.0
+
+
+def is_notice(chunk: dict) -> bool:
+    return "/notice-board" in (chunk.get("url") or "") or "(notice)" in (chunk.get("title") or "")
+
+
+def is_variant_table(chunk: dict, query: str) -> bool:
+    """Rates/charges (or a rate notice) of a variant the question didn't ask about (Green, Bulk, Business, FCNR,
+    non-callable, monthly payout)."""
+    carries_rates = chunk.get("content_type") in ("rates", "charges") or is_notice(chunk)
+    return carries_rates and segment_penalty(chunk, query) < 1.0
+
+
+def number_types(query: str) -> list[str]:
+    """Which table types a question asks numbers from: ['rates'], ['charges'], both, or []."""
+    return [ctype for p, ctype, _ in INTENT_BOOST if ctype in ("rates", "charges") and p.search(query)]
+
+
 def priority(chunk: dict, query: str, named_accounts: set[str] | frozenset = frozenset()) -> float:
-    w = TYPE_WEIGHT.get(chunk.get("content_type", ""), 1.0)
-    asks_numbers = any(p.search(query) for p, ctype, _ in INTENT_BOOST if ctype in ("rates", "charges"))
+    w = TYPE_WEIGHT.get(chunk.get("content_type", ""), 1.0) * segment_penalty(chunk, query)
+    asks_numbers = bool(number_types(query))
     if asks_numbers and chunk.get("content_type") in ("rates", "charges"):
         if chunk.get("kind") == "table":
             w *= TABLE_BOOST
@@ -90,10 +140,18 @@ def rrf(*rankings: list) -> dict:
 
 
 def select(chunks: dict, fused: dict, query: str, k: int, named_accounts=frozenset(), use_priority=True) -> list[tuple]:
-    """chunks: {id: chunk}. Returns [(id, final score)] - priority-weighted, at most MAX_PER_DOC per document."""
+    """chunks: {id: chunk}. Returns [(id, final score)] - priority-weighted, at most MAX_PER_DOC per document,
+    without variant rate tables the question didn't ask for (when a plain table of that type is there)."""
     final = {cid: s * (priority(chunks[cid], query, named_accounts) if use_priority else 1.0) for cid, s in fused.items()}
+    # A plain table of the same type is among the candidates -> variant tables are left out entirely: shown to the
+    # model, they get listed anyway (six FD types for '2 year FD') and their dates get mixed up (Dec 16).
+    plain_types = {chunks[c].get("content_type") for c in final
+                   if chunks[c].get("kind") == "table" and chunks[c].get("content_type") in ("rates", "charges")
+                   and segment_penalty(chunks[c], query) == 1.0}
     out, per_doc = [], {}
     for cid in sorted(final, key=lambda c: -final[c]):
+        if use_priority and plain_types and is_variant_table(chunks[cid], query):
+            continue
         key = doc_key(chunks[cid])
         if use_priority and per_doc.get(key, 0) >= MAX_PER_DOC:
             continue

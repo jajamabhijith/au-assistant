@@ -127,3 +127,33 @@ class BrokenLLM:
 def test_model_error_gives_a_safe_reply():
     a = answer(understand("What is the Zenith+ annual fee?", [], None), FakeSearcher(SRC), BrokenLLM())
     assert a.status == "error" and "1800 1200 1200" in a.text and "zenith-plus" in a.text and "413" in a.notes[0]
+
+
+def test_closest_pages_are_not_repeated():
+    from core.answering.answer import fixed
+    u = understand("x", [], None)
+    a = fixed("unavailable", u, [SRC[0], dict(SRC[0]), SRC[1]])
+    assert [c["n"] for c in a.sources] == [1, 2] and a.text.count("zenith-plus") == 1
+
+
+def test_eval_run_2_false_alarms_are_allowed_but_inventions_are_not():
+    src = [{"header": "", "text": "Above Rs 10,000 up to 1 Lakh: Rs 5. Tenure: 45 months 1 day to less than 60 months. "
+                                  "Minimum balance Rs 20,000.", "url": "u"}]
+    assert unsupported("Above ₹10,001: ₹5 [S1]. Up to 59 months. Balance ₹20\u202f000 [S1].", src, "") == []
+    assert unsupported("1 lakh = ₹1,00,000 [S1]", src, "") == []
+    assert unsupported("That is about 21 months [S1]", src, "") == ["21"]
+
+
+def test_more_citation_forms():
+    assert normalise_citations("merged【S1†L7-L9】【S3†L1-L4】 and [Source S2]") == "merged[S1][S3] and [S2]"
+
+
+def test_bare_citation_at_line_end():
+    assert normalise_citations("Regular FD: 7.60% – S1\nMonthly: 7.55% – S2") == "Regular FD: 7.60% – [S1]\nMonthly: 7.55% – [S2]"
+
+
+def test_dash_joined_citations():
+    from core.answering.answer import normalise_citations
+    assert normalise_citations("7.10% 【S1‑S4‑S3】") == "7.10% [S1][S4][S3]"
+    assert normalise_citations("rates [S1-S2] and [S3 and S5]") == "rates [S1][S2] and [S3][S5]"
+    assert normalise_citations("7.60% 【S1†L7-L9】") == "7.60% [S1]"

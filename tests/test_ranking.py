@@ -1,4 +1,4 @@
-from core.retrieval.ranking import MAX_PER_DOC, name_matches, names_product, priority, rrf, select
+from core.retrieval.ranking import MAX_PER_DOC, name_matches, names_product, priority, rrf, segment_penalty, select
 
 FEE = "https://www.au.bank.in/service-fee"
 
@@ -59,3 +59,76 @@ def test_pdf_suffix_does_not_block_the_name_boost():
     from core.retrieval.ranking import names_product, product_name
     c = {"url": "https://www.au.bank.in/pdf/ivy-salary/au-ivy-golf.pdf", "title": "Au ivy golf (PDF)", "heading": ""}
     assert product_name(c) == "Au ivy golf" and names_product(c, "Ivy debit card golf benefit")
+
+
+def test_bulk_and_business_pages_demoted_unless_asked():
+    from core.retrieval.ranking import segment_penalty
+    bulk = {"url": "https://www.au.bank.in/interest-rates/bulk-fixed-deposit-interest-rates", "title": "FD Rates for Bulk",
+            "heading": ""}
+    biz = {"url": "https://www.au.bank.in/personal-banking/digital-banking/au-0101-business-app/faqs",
+           "title": "AU 0101 Business App FAQs", "heading": ""}
+    retail = {"url": "https://www.au.bank.in/interest-rates/fixed-deposit-interest-rates", "title": "FD rates", "heading": ""}
+    assert segment_penalty(bulk, "FD interest rate for 1 year") < 1 == segment_penalty(retail, "FD interest rate for 1 year")
+    assert segment_penalty(bulk, "FD rate for 5 crore") == 1
+    assert segment_penalty(biz, "NEFT daily limit on the app") < 1 and segment_penalty(biz, "business app NEFT limit") == 1
+
+
+def test_green_fd_demoted_unless_asked():
+    from core.retrieval.ranking import segment_penalty
+    green = {"url": "https://www.au.bank.in/interest-rates/green-fd-interest-rates", "title": "AU Green FD rates", "heading": ""}
+    assert segment_penalty(green, "2 year FD rate") < 1 and segment_penalty(green, "green FD rate for 2 years") == 1
+
+
+def test_fcnr_tables_only_when_asked():
+    fcnr = {"url": "https://www.au.bank.in/interest-rates/au-fcnr", "title": "AU FCNR Deposit Interest Rates",
+            "heading": "Applicable Interest Rates"}
+    regular = {"url": "https://www.au.bank.in/interest-rates/fd", "title": "Fixed Deposit Interest Rates",
+               "heading": "1.a) Domestic & NRE/NRO Retail Fixed Deposits"}
+    assert segment_penalty(fcnr, "2 year FD rate") < 1.0
+    assert segment_penalty(fcnr, "FCNR deposit rate in USD") == 1.0
+    assert segment_penalty(fcnr, "FD rates for NRI") == 1.0
+    assert segment_penalty(regular, "2 year FD rate") == 1.0          # 'NRE/NRO' in a heading is not FCNR
+
+
+def _c(cid, url, heading, kind="table", ctype="rates", title=""):
+    return {"id": cid, "url": url, "title": title, "heading": heading, "kind": kind, "content_type": ctype}
+
+
+def test_unasked_variant_tables_are_left_out():
+    fd = "https://www.au.bank.in/interest-rates/fixed-deposit-interest-rates"
+    chunks = {
+        1: _c(1, fd, "FD rates > 1.a) Domestic, NRE & NRO Retail Fixed Deposit Interest Rates"),
+        2: _c(2, fd, "FD rates > 1.b) Non-callable rates for Domestic/NRE/NRO Retail"),
+        3: _c(3, fd, "FD rates > 3. For Domestic, NRE & NRO Retail Monthly Payout Fixed Deposits"),
+        4: _c(4, "https://www.au.bank.in/interest-rates/green-fd-interest-rates", "Planet First > 1) Domestic",
+              title="AU Green Fixed Deposit Interest Rates"),
+        5: _c(5, "https://www.au.bank.in/interest-rates", "Bank Interest Rates", kind="text"),
+    }
+    fused = {1: 0.03, 2: 0.03, 3: 0.03, 4: 0.05, 5: 0.02}
+    assert {c for c, _ in select(chunks, fused, "2 year FD interest rate", 8)} == {1, 5}
+    assert 2 in {c for c, _ in select(chunks, fused, "non-callable FD rate 2 years", 8)}
+    assert 3 in {c for c, _ in select(chunks, fused, "monthly payout FD rate", 8)}
+    assert 4 in {c for c, _ in select(chunks, fused, "green FD rate", 8)}
+
+
+def test_variant_kept_when_no_plain_table():
+    chunks = {4: _c(4, "https://www.au.bank.in/interest-rates/green-fd-interest-rates", "Planet First > 1) Domestic",
+                    title="AU Green Fixed Deposit Interest Rates")}
+    assert [c for c, _ in select(chunks, {4: 0.05}, "2 year FD rate", 8)] == [4]
+
+
+def test_variant_rate_notices_are_left_out_too():
+    fd = "https://www.au.bank.in/interest-rates/fixed-deposit-interest-rates"
+    nb = "https://www.au.bank.in/notice-board-language/"
+    chunks = {
+        1: _c(1, fd, "FD rates > 1.a) Domestic, NRE & NRO Retail Fixed Deposit Interest Rates"),
+        6: _c(6, nb + "domestic-non-callable-retail-fd-rates/English.pdf", "", kind="page", ctype="support",
+              title="Domestic non callable retail fd rates (notice)"),
+        7: _c(7, nb + "retail-fd-monthly-discounted-rates/English.pdf", "Page 1", kind="text", ctype="support",
+              title="Retail fd monthly discounted rates (notice)"),
+        8: _c(8, nb + "domestic-nre-nro-retail-fd-rates/English.pdf", "Page 1", kind="text", ctype="support",
+              title="Domestic nre nro retail fd rates (notice)"),
+    }
+    fused = {1: 0.03, 6: 0.02, 7: 0.02, 8: 0.02}
+    assert {c for c, _ in select(chunks, fused, "2 year FD interest rate", 8)} == {1, 8}
+    assert 7 in {c for c, _ in select(chunks, fused, "monthly payout FD rates", 8)}

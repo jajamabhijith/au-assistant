@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field
 from api.support import cache_key, log_event, make_cache_and_limiter, setup_logging
 
 MAX_BODY_BYTES = 16_000
-ANSWER_TIMEOUT_S = 45
+ANSWER_TIMEOUT_S = float(__import__("os").environ.get("ANSWER_TIMEOUT_S", "45"))   # raise it on a free-tier LLM
 CACHEABLE = {"answered", "not_found", "greeting", "out_of_scope", "no_advice"}
 
 STEP_LABELS = {"understand": "Understanding your question", "route": "Choosing how to help",

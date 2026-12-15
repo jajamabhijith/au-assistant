@@ -12,9 +12,14 @@ MIN_LINE_WORDS = 6        # shorter lines are headings / labels, not facts
 NEW_IF_BELOW = 0.5        # a line is 'new' if under half of its words appear in the reference
 
 
+GROUP_SPACE = re.compile(r"(?<=\d)[\u00a0\u202f\u2009\u2007](?=\d{2,3}\b)")   # '20 000' (thin space) -> '20000'
+
+
 def numbers(text: str) -> set[str]:
-    """'₹ 2,000', 'Rs.2000' -> '2000';  '16 %' -> '16%'. Single digits without % are ignored (list items, pages)."""
+    """'₹ 2,000', 'Rs.2000', '₹20 000' (thin space) -> '2000' / '20000';  '16 %' -> '16%'.
+    Single digits without % are ignored (list items, pages)."""
     out = set()
+    text = GROUP_SPACE.sub("", text or "")
     for m in NUM.finditer(text):
         n = re.sub(r"rs\.?|₹|[,\s]", "", m.group(0).lower())
         n = n.rstrip(".")

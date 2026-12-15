@@ -31,7 +31,9 @@ FOLLOW_UPS_RULE = ("\n\nAfter your answer, on a NEW last line, write 'FOLLOW-UPS
                    "may ask next about the same topic, separated by ' | ', in the reply language. Only questions the "
                    "SOURCES can answer.")
 # every way the model writes a citation: [S1]  【S1】  [S1, S3]  [S1][S2]  (S1)  [ S 1 ]
-CITE_GROUP = re.compile(r"[\[【(]\s*S\s*\d+(?:\s*[,;]\s*S?\s*\d+)*\s*[\]】)]")
+CITE_ONE = r"(?:source\s*)?S\s*\d+(?:\s*†[^\]】)]*)?"          # S1, Source S1, S1†L7-L9
+CITE_SEP = r"(?:\s*(?:[,;/&]|[‐‑‒–—-]|\band\b)\s*)"             # S1, S3 / S1-S4 / S1‑S4 / S1 and S3
+CITE_GROUP = re.compile(r"[\[【(]\s*" + CITE_ONE + r"(?:" + CITE_SEP + r"(?:" + CITE_ONE + r"|\d+))*\s*[\]】)]", re.I)
 CITE = re.compile(r"\[S(\d+)\]")
 SOURCES_LINE = re.compile(r"^[ \t*_]*(sources?|references?|citations?|स्रोत)[ \t*_]*:?[ \t*_]*([\[\]\d\s|,;]*)$\n?",
                           re.I | re.M)
@@ -96,9 +98,14 @@ ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
 
 
 def normalise_citations(text: str) -> str:
-    """【S1】 / [S1, S3] / (S2) / [<zero-width space>S5] -> [S1] / [S1][S3] / [S2] / [S5]"""
+    """【S1】 / [S1, S3] / 【S1‑S4‑S3】 / (S2) / [<zero-width space>S5] -> [S1] / [S1][S3] / [S1][S4][S3] / [S2] / [S5]
+    (a dash joins the numbers it shows; it is not read as a range)."""
     text = ZERO_WIDTH.sub("", text)
-    return CITE_GROUP.sub(lambda m: "".join(f"[S{n}]" for n in re.findall(r"\d+", m.group(0))), text)
+    text = re.sub(r"(?<=[\s–—-])S(\d{1,2})\b(?=\s*$)", r"[S\1]", text, flags=re.M)    # '... 7.60% – S1' at line end
+    def one(m):
+        inner = re.sub(r"†[^,;\]】)]*", "", m.group(0))          # drop '†L7-L9' line markers
+        return "".join(f"[S{n}]" for n in re.findall(r"\d+", inner))
+    return CITE_GROUP.sub(one, text)
 
 
 def split_follow_ups(text: str) -> tuple[str, list[str]]:
@@ -141,31 +148,93 @@ def dates_in(text: str) -> set[str]:
     return out
 
 
+def derived(found: set[str]) -> set[str]:
+    """Figures that safely follow from a source figure (Dec 15, eval run 2):
+    +-1 boundaries ('above 10,000' -> 10,001; 'less than 60 months' -> 59), years <-> months (2 -> 24),
+    lakh / crore <-> rupees (5 lakh -> 500000; 1 crore -> 10000000). Everything else must be in the sources."""
+    out = set(found)
+    for n in found:
+        try:
+            v = float(n)
+        except ValueError:
+            continue
+        if v.is_integer():
+            i = int(v)
+            out |= {str(i - 1), str(i + 1)}
+            if 0 < i <= 10:
+                out.add(str(i * 12))
+            if i % 12 == 0 and i:
+                out.add(str(i // 12))
+        for factor in (100_000, 10_000_000):
+            out.add(f"{v * factor:.0f}")
+            if v >= factor and (v / factor) == round(v / factor, 2):
+                out.add(f"{v / factor:g}")
+    return out
+
+
+AMOUNT_WORD = re.compile(r"(\d+(?:\.\d+)?)\s*(lakhs?|lacs?|crores?|cr)\b", re.I)
+
+
+def amount_words(text: str) -> set[str]:
+    """'1 Lakh' -> 100000, '3 Cr' -> 30000000 (single digits count here: '1 lakh' is an amount, not a list item)."""
+    out = set()
+    for n, unit in AMOUNT_WORD.findall(text):
+        factor = 100_000 if unit.lower().startswith("la") else 10_000_000
+        out |= {f"{float(n) * factor:.0f}", f"{float(n):g}"}
+    return out
+
+
+def context(text: str, needle: str, width: int = 40) -> str:
+    """The words around a flagged figure, for the notes ('... (≈ 21 months) ...')."""
+    plain = CITE.sub("", text)
+    i = plain.find(needle) if needle in plain else plain.find(needle.rstrip("%"))
+    if i < 0:
+        return needle
+    return "..." + plain[max(0, i - width):i + len(needle) + width].replace("\n", " ") + "..."
+
+
+PHONE = re.compile(r"\b1800[\s\-‐‑–]?\d{2,4}[\s\-‐‑–]?\d{3,5}\b")
+
+
+def digits(text: str) -> str:
+    return re.sub(r"\D", "", text)
+
+
 def unsupported(answer_text: str, sources: list[dict], question: str) -> list[str]:
-    """Numbers and dates in the answer that appear in none of the sources (nor the question)."""
+    """Numbers, dates and toll-free numbers in the answer that appear in none of the sources (nor the question)."""
     body = CITE.sub("", answer_text)
     src_text = "\n".join(f"{s.get('header', '')}\n{s.get('url', '')}\n{s.get('text', '')}" for s in sources)
+    known_phones = {digits(p) for p in PHONE.findall(src_text + " " + question)} | {"180012001200"}
+    bad_phones = sorted({p for p in PHONE.findall(body) if digits(p) not in known_phones})
 
     def plain(ns):                    # '7.25%' and a table cell '7.25' under 'Rate (%)' are the same figure
         return {n.rstrip("%") for n in ns}
-    allowed = plain(numbers(src_text) | numbers(question)) | ALLOWED_NUMBERS
+    allowed = derived(plain(numbers(src_text) | numbers(question)) | amount_words(src_text + " " + question)) \
+        | ALLOWED_NUMBERS
     bad = sorted(n for n in numbers(body) if n.rstrip("%") not in allowed)
     src_dates = dates_in(src_text) | {str(s.get(k)) for s in sources for k in ("effective_date", "checked_date") if s.get(k)}
     bad += sorted(d for d in dates_in(body) - src_dates)
-    return bad
+    return bad_phones + bad
 
 
 # ---------- the answer ----------
 def fixed(kind: str, u, sources: list[dict] | None = None, status: str | None = None, **extra) -> Answer:
     text = reply(kind, u.language)
-    cards = [source_card(n, s) for n, s in enumerate((sources or [])[:3], 1)]
+    pages, seen = [], set()                          # up to 3 distinct pages (no repeated links)
+    for s in sources or []:
+        if s["url"] not in seen:
+            seen.add(s["url"])
+            pages.append(s)
+    cards = [source_card(n, s) for n, s in enumerate(pages[:3], 1)]
     if cards:
         text += "\n\n" + reply("closest", u.language) + "\n" + "\n".join(f"- {c['title']}: {c['url']}" for c in cards)
     return Answer(text=text, status=status or kind, sources=cards, search_query=u.search_query, **extra)
 
 
 def generate(llm, u, sources: list[dict], model: str | None, extra_note: str = ""):
-    user = answer_user_message(format_sources(sources), u.reply_in, u.search_query, u.masked) + extra_note
+    from core.answering.slabs import slab_notes
+    notes = slab_notes(f"{u.masked} {u.search_query}", sources)          # slab facts computed in code
+    user = answer_user_message(format_sources(sources), u.reply_in, u.search_query, u.masked) + notes + extra_note
     return llm.chat([{"role": "system", "content": SYSTEM_PROMPT + FOLLOW_UPS_RULE}, {"role": "user", "content": user}],
                     model=model, max_tokens=ANSWER_TOKENS, temperature=0.1, reasoning="low")
 

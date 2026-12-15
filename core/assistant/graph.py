@@ -126,7 +126,9 @@ def build(llm, searcher, router=None, fast_model: str | None = None, model: str 
         bad = unsupported(s.get("draft", ""), s["sources"], u.masked + " " + u.search_query)
         out = {"bad": bad}
         if bad:
-            out["notes"] = [f"unsupported (attempt {s['attempts']}): {', '.join(bad[:8])}"]
+            from core.answering.answer import context
+            seen = ", ".join(f"{b} in '{context(s.get('draft', ''), b)}'" for b in bad[:6])
+            out["notes"] = [f"unsupported (attempt {s['attempts']}): {seen}"]
         elif not s.get("draft"):
             out["bad"], out["notes"] = ["(empty answer)"], ["empty answer"]
         return out
