@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from api.app import create_app
-from api.support import MemoryCache, MemoryLimiter, cache_key
+from api.support import MemoryCache, MemoryLimiter, cache_key, code_version
 from core.answering.answer import Answer
 from core.assistant.understand import understand
 
@@ -105,3 +105,34 @@ def test_health_ready_and_docs():
 
 def test_cache_key_ignores_case_and_punctuation():
     assert cache_key(8, "english", "FD rates?") == cache_key(8, "english", "  fd   rates ") != cache_key(9, "english", "FD rates")
+
+
+def test_cache_key_changes_with_the_answer_code():
+    assert cache_key(8, "english", "FD rates", code="aaa") != cache_key(8, "english", "FD rates", code="bbb")
+    assert len(code_version()) == 12 and cache_key(8, "english", "FD rates") == cache_key(8, "english", "FD rates")
+
+
+def test_widget_config_per_language():
+    import re
+    c = client()[0]
+    c.__enter__()
+    for lang in ("english", "hindi", "hinglish"):
+        r = c.get("/v1/config", params={"language": lang})
+        assert r.status_code == 200 and "max-age" in r.headers["cache-control"]
+        cfg = r.json()
+        assert cfg["language"] == lang and len(cfg["suggested"]) >= 3 and cfg["limits"]["max_chars"] == 1500
+        assert set(cfg["strings"]["steps"]) >= {"search", "generate", "verify"}
+        for j in cfg["journeys"]:
+            slots = {s["slot"] for s in j["steps"]}
+            assert set(re.findall(r"\{(\w+)\}", j["ask"])) == slots          # every placeholder has a step
+            assert all(len(s["options"]) >= 2 for s in j["steps"])
+    assert c.get("/v1/config", params={"language": "tamil"}).status_code == 422
+
+
+def test_widget_and_demo_are_served():
+    c = client()[0]
+    c.__enter__()
+    js = c.get("/widget/au-assistant.js")
+    assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript")
+    page = c.get("/demo/")
+    assert page.status_code == 200 and "<au-assistant" in page.text

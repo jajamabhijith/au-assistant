@@ -9,6 +9,9 @@ POST /v1/chat/stream     Server-Sent Events: 'step' events while the graph runs 
                          verify ...), then one 'answer' event with the full verified answer, then 'done'.
                          The answer text is sent only after the number/date check, never unverified.
 POST /v1/feedback        helpful yes/no + optional comment for an answer
+GET  /v1/config          widget settings: interface text, suggested questions, guided journeys (per language)
+GET  /widget/...         the embeddable widget (au-assistant.js)
+GET  /demo/              a demo host page with the widget embedded
 GET  /health             the process is up
 GET  /ready              database reachable, an index version active, model keys configured
 
@@ -19,18 +22,29 @@ contain the message text, no stack traces to callers.
 
 import asyncio
 import json
+import mimetypes
 import time
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from api.support import cache_key, log_event, make_cache_and_limiter, setup_logging
+from api.widget_config import widget_config
 
+ROOT = Path(__file__).resolve().parent.parent
+# Static file types fixed here: on Windows Python reads them from the registry, where '.js' is often 'text/plain' -
+# and with 'nosniff' the browser then refuses to run the widget.
+for _ext, _type in ((".js", "text/javascript"), (".mjs", "text/javascript"), (".css", "text/css"),
+                    (".html", "text/html"), (".svg", "image/svg+xml"), (".json", "application/json")):
+    mimetypes.add_type(_type, _ext)
+MAX_CHARS = 1500            # same limit as the guard in core.assistant.understand
 MAX_BODY_BYTES = 16_000
 ANSWER_TIMEOUT_S = float(__import__("os").environ.get("ANSWER_TIMEOUT_S", "45"))   # raise it on a free-tier LLM
 CACHEABLE = {"answered", "not_found", "greeting", "out_of_scope", "no_advice"}
@@ -132,7 +146,7 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
             response = JSONResponse({"error": "internal error", "request_id": rid}, 500)
         response.headers["X-Request-ID"] = rid
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Cache-Control"] = "no-store"
+        response.headers.setdefault("Cache-Control", "no-store")   # answers are never cached; /v1/config sets its own
         if request.url.path.startswith("/v1/"):
             log_event(request.app.state.log, "request", request_id=rid, path=request.url.path,
                       status=response.status_code, ms=round((time.monotonic() - t0) * 1000))
@@ -296,6 +310,11 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
         log_event(app.state.log, "feedback", message_id=req.message_id, helpful=req.helpful)
         return {"ok": True}
 
+    @app.get("/v1/config", tags=["widget"])
+    async def config(language: Literal["english", "hindi", "hinglish"] = "english"):
+        """Widget settings for one interface language: text, suggested questions, guided journeys, limits."""
+        return JSONResponse(widget_config(language, MAX_CHARS), headers={"Cache-Control": "public, max-age=300"})
+
     @app.get("/health", tags=["ops"])
     async def health():
         """Liveness: the process is up."""
@@ -321,6 +340,11 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
     async def http_error(request: Request, exc: HTTPException):
         return JSONResponse({"error": exc.detail, "request_id": getattr(request.state, "rid", None)},
                             exc.status_code, headers=exc.headers)
+
+    # static files: the widget script and a demo host page (in production a CDN can serve widget/ instead)
+    for path, folder, html in (("/widget", "widget", False), ("/demo", "demo", True)):
+        if (ROOT / folder).is_dir():
+            app.mount(path, StaticFiles(directory=ROOT / folder, html=html), name=folder)
 
     return app
 

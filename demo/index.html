@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Widget demo host page</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1f2933; background: #f7f8fa; }
+    header { background: #fff; border-bottom: 1px solid #e4e7eb; padding: 12px 24px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+    header strong { font-size: 18px; white-space: nowrap; }
+    header .search { flex: 1 1 360px; max-width: 560px; }
+    main { max-width: 820px; margin: 32px auto; padding: 0 24px; line-height: 1.6; }
+    .card { background: #fff; border: 1px solid #e4e7eb; border-radius: 12px; padding: 20px 24px; margin-bottom: 20px; }
+    h1 { font-size: 26px; margin-top: 0; }
+    h2 { font-size: 20px; margin-top: 0; }
+    code, pre { background: #f0f2f5; border-radius: 6px; font-size: 14px; }
+    code { padding: 2px 6px; }
+    pre { padding: 12px; overflow-x: auto; margin: 8px 0 0; }
+    table { border-collapse: collapse; width: 100%; font-size: 15px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e4e7eb; vertical-align: top; }
+    button.demo { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #8a94a3; background: #fff; color: #1f2933; cursor: pointer; margin: 4px 6px 4px 0; }
+    button.demo:hover { background: #f0f2f5; }
+    button.demo:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+    .note { color: #52606d; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Demo host page</strong>
+    <!-- Mode 1: search bar, inline in the page header. Answers open below the bar. -->
+    <div class="search">
+      <au-assistant mode="searchbar" api-base="" language="english"></au-assistant>
+    </div>
+  </header>
+
+  <main>
+    <div class="card">
+      <h1>Embedding the assistant</h1>
+      <p>This neutral page stands in for any page of the bank's website. It shows the assistant in two ways,
+         from the same script and the same API:</p>
+      <table>
+        <thead><tr><th>Mode</th><th>Where on this page</th><th>Tag</th></tr></thead>
+        <tbody>
+          <tr><td>Search bar</td><td>In the header above; the answer opens below the bar</td><td><code>mode="searchbar"</code></td></tr>
+          <tr><td>Chat</td><td>The round button at the bottom right</td><td><code>mode="chat"</code> (default)</td></tr>
+          <tr><td>Voice</td><td>A microphone button in both modes</td><td>coming with voice support</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Answers come only from the bank's public website, with numbered sources and dates.</p>
+    </div>
+
+    <div class="card">
+      <h2>Option A: script snippet</h2>
+      <pre>&lt;script src="https://YOUR-API/widget/au-assistant.js" defer&gt;&lt;/script&gt;
+
+&lt;!-- chat button (bottom right) --&gt;
+&lt;au-assistant api-base="https://YOUR-API" language="english"&gt;&lt;/au-assistant&gt;
+
+&lt;!-- search bar, wherever it is placed --&gt;
+&lt;au-assistant mode="searchbar" api-base="https://YOUR-API"&gt;&lt;/au-assistant&gt;</pre>
+    </div>
+
+    <div class="card">
+      <h2>Option B: npm package</h2>
+      <pre>npm install @au-assistant/widget
+
+import "@au-assistant/widget";        // registers &lt;au-assistant&gt;</pre>
+      <p class="note">Then use the same tags as above in any framework (plain HTML, React, Angular, AEM components).</p>
+    </div>
+
+    <div class="card">
+      <h2>Control it from the page</h2>
+      <p>The host page can drive the widget through its JavaScript API:</p>
+      <button class="demo" type="button" onclick="chat().open()">Open the chat</button>
+      <button class="demo" type="button" onclick="chat().ask('What are the FD interest rates for senior citizens?')">Ask about senior citizen FD rates</button>
+      <button class="demo" type="button" onclick="chat().startJourney('lost_card')">Start the "lost card" journey</button>
+      <button class="demo" type="button" onclick="widgets().forEach(w => w.setLanguage('hindi'))">Switch both to हिंदी</button>
+      <button class="demo" type="button" onclick="widgets().forEach(w => w.setLanguage('english'))">Back to English</button>
+      <pre>const w = document.querySelector("au-assistant[mode=chat], au-assistant:not([mode])");
+w.open();  w.ask("…");  w.startJourney("fd");  w.setLanguage("hindi");
+w.addEventListener("au-answer", e =&gt; console.log(e.detail.status, e.detail.sources));</pre>
+    </div>
+  </main>
+
+  <!-- Mode 2: chat button, fixed at the bottom right -->
+  <au-assistant mode="chat" api-base="" language="english"></au-assistant>
+
+  <!-- same origin as the API here; on another site use the API's full address -->
+  <script src="/widget/au-assistant.js" defer></script>
+  <script>
+    const chat = () => document.querySelector('au-assistant[mode="chat"]');
+    const widgets = () => document.querySelectorAll('au-assistant');
+  </script>
+</body>
+</html>

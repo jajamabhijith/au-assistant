@@ -35,6 +35,7 @@ TABLE_MAX_GAP = 0.08     # the table list counts only if its best table is this 
                          # (no table answers it; unrelated fee tables pushed out the card pages, Dec 17)
 TABLE_MARGIN = 0.05      # ... and only those within this similarity of the best plain table: the asked product's
                          # tables stand out (savings 0.765 vs FD 0.652), so other products' tables stay out (Dec 15)
+TOPIC_MAX_WORDS = 3      # typed message this short = a topic search (search-bar style)
 RARE_SHARE = 0.03        # a word in under 3% of chunks is 'rare' (a name: zenith, rtgs, ivy) -> required
 MIN_RARE_HITS = 10       # fewer chunks with ALL rare words -> fall back to any rare word, then any word
 COLS = ["id", "url", "title", "heading", "kind", "content_type", "effective_date", "checked_date", "header", "text"]
@@ -202,9 +203,11 @@ class Searcher:
             conn.execute("SET hnsw.ef_search = 400")
 
     # ---------- search ----------
-    def search(self, question: str, k: int = TOP_K, rank_query: str | None = None) -> SearchResult:
+    def search(self, question: str, k: int = TOP_K, rank_query: str | None = None,
+               typed: str | None = None) -> SearchResult:
         """question: what to search for (already rewritten). rank_query: text used for ranking boosts
-        (defaults to the question)."""
+        (defaults to the question). typed: what the user actually typed - 3 words or fewer is a topic search
+        ('FD', 'pan'), where the topic's own main page gets a boost."""
         t0 = time.monotonic()
         timings = {}
         vec = self.query_vector(question)
@@ -252,7 +255,8 @@ class Searcher:
             if plain and best_table >= best_meaning - TABLE_MAX_GAP else []
         t_rank = {cid: n + 1 for n, cid in enumerate(tables)}
         fused = ranking.rrf([cid for cid, _ in meaning], word_ids, tables)
-        picked = ranking.select(chunks, fused, rq, k, ranking.named_accounts(accounts, rq))
+        topic = set(query_words(typed)) if typed and len(re.findall(r"\w+", typed)) <= TOPIC_MAX_WORDS else None
+        picked = ranking.select(chunks, fused, rq, k, ranking.named_accounts(accounts, rq), topic_words=topic)
         sources = []
         for cid, score in picked:
             c = chunks[cid]

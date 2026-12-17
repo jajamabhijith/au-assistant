@@ -29,7 +29,7 @@ class FakeSearcher:
     def __init__(self, sources):
         self.sources = sources
 
-    def search(self, q, k=8, rank_query=None):
+    def search(self, q, k=8, rank_query=None, typed=None):
         return SearchResult(q, 7, self.sources, {"total": 5})
 
 

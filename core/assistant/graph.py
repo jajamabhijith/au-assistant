@@ -6,7 +6,8 @@ The assistant as a LangGraph state graph (Day 3). Every step is a node; every de
                                      └─▶ generate ─┬─ model error ─────────────▶ error_reply ─┤
                                                    └─▶ verify ─┬─ ok ──────────▶ finalize ────┤
                                                                ├─ bad, retry ─▶ generate      │
-                                                               └─ bad again ──▶ unverified ───┴─▶ wrap_up ─▶ END
+                                                               └─ bad again ──▶ repair ─┬─ ok ▶ finalize
+                                                                                        └─ no ▶ unverified ─┴─▶ wrap_up ─▶ END
 
     python -m core.assistant.graph --mermaid docs/pipeline.mmd      # write the diagram (Mermaid) for the docs
 
@@ -61,6 +62,7 @@ class State(TypedDict, total=False):
     follow_ups: list[str]
     model: str
     bad: list[str]
+    repaired: bool
     error: str
     attempts: int
     answer: Answer
@@ -94,7 +96,7 @@ def build(llm, searcher, router=None, fast_model: str | None = None, model: str 
 
     def search_node(s: State) -> dict:
         t0 = time.monotonic()
-        found = searcher.search(s["u"].search_query, rank_query=s["u"].search_query)
+        found = searcher.search(s["u"].search_query, rank_query=s["u"].search_query, typed=s["u"].masked)
         return {"found": found, "sources": found.sources,
                 "timings": {"search": ms(t0), **{f"search_{k}": v for k, v in found.timings_ms.items()}}}
 
@@ -108,9 +110,12 @@ def build(llm, searcher, router=None, fast_model: str | None = None, model: str 
         attempts = s.get("attempts", 0)
         sources = within_budget(s["sources"]) if attempts == 0 else s["sources"]
         note = ""
-        if s.get("bad"):
-            note = ("\n\nIMPORTANT: your previous answer used figures or dates that are NOT in the SOURCES: "
-                    f"{', '.join(s['bad'][:8])}. Answer again using only numbers and dates written in the SOURCES.")
+        if s.get("bad"):                              # quote WHERE each figure was, so the model sees what to remove
+            from core.answering.answer import context
+            where = "; ".join(f"{b} in \"{context(s.get('draft', ''), b, 30)}\"" for b in s["bad"][:6])
+            note = ("\n\nIMPORTANT: your previous answer contained things that are NOT in the SOURCES: " + where +
+                    ". Remove each of those phrases (or replace them with what the SOURCES say). Do not add examples, "
+                    "document names, form numbers, fees or steps that the SOURCES do not name.")
         try:
             res = generate(llm, s["u"], sources, model, extra_note=note)
         except Exception as e:                        # limit, timeout, outage: never crash the conversation
@@ -132,6 +137,15 @@ def build(llm, searcher, router=None, fast_model: str | None = None, model: str 
         elif not s.get("draft"):
             out["bad"], out["notes"] = ["(empty answer)"], ["empty answer"]
         return out
+
+    def repair(s: State) -> dict:
+        """Retry still unconfirmed: drop only the unconfirmed lines/rows and keep the confirmed, cited rest."""
+        from core.answering.answer import repaired
+        u = s["u"]
+        text = repaired(s.get("draft", ""), s["sources"], u.masked + " " + u.search_query)
+        if text is None:
+            return {"repaired": False, "notes": ["repair: not enough confirmed content left"]}
+        return {"repaired": True, "draft": text, "bad": [], "notes": ["repair: dropped unconfirmed lines"]}
 
     def unverified(s: State) -> dict:
         return {"answer": fixed("unverified", s["u"], s["sources"], index_version=s["found"].version)}
@@ -186,12 +200,15 @@ def build(llm, searcher, router=None, fast_model: str | None = None, model: str 
     def after_verify(s: State) -> str:
         if not s["bad"]:
             return "finalize"
-        return "generate" if s["attempts"] < MAX_ATTEMPTS else "unverified"
+        return "generate" if s["attempts"] < MAX_ATTEMPTS else "repair"
+
+    def after_repair(s: State) -> str:
+        return "finalize" if s.get("repaired") else "unverified"
 
     g = StateGraph(State)
     for name, fn in [("understand", understand_node), ("route", route_node), ("fixed_reply", fixed_reply),
                      ("search", search_node), ("not_found", not_found), ("generate", generate_node),
-                     ("verify", verify_node), ("unverified", unverified), ("error_reply", error_reply),
+                     ("verify", verify_node), ("repair", repair), ("unverified", unverified), ("error_reply", error_reply),
                      ("finalize", finalize), ("wrap_up", wrap_up)]:
         g.add_node(name, fn)
     g.add_edge(START, "understand")
@@ -199,7 +216,8 @@ def build(llm, searcher, router=None, fast_model: str | None = None, model: str 
     g.add_conditional_edges("route", after_route, ["fixed_reply", "search"])
     g.add_conditional_edges("search", after_search, ["generate", "not_found"])
     g.add_conditional_edges("generate", after_generate, ["verify", "error_reply", "unverified"])
-    g.add_conditional_edges("verify", after_verify, ["finalize", "generate", "unverified"])
+    g.add_conditional_edges("verify", after_verify, ["finalize", "generate", "repair"])
+    g.add_conditional_edges("repair", after_repair, ["finalize", "unverified"])
     for name in ("fixed_reply", "not_found", "unverified", "error_reply", "finalize"):
         g.add_edge(name, "wrap_up")
     g.add_edge("wrap_up", END)

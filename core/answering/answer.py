@@ -5,7 +5,7 @@ evidence gate -> generate -> verify citations, numbers and dates -> output mask.
     answer(understanding, searcher, llm) -> Answer          # convenience wrapper around the graph
 
 1. evidence   no sources, or nothing close enough by meaning or keywords -> fixed 'not found' reply (no model call)
-2. generate   prototype SYSTEM_PROMPT (11 rules) + sources S1..S8 with context headers -> main model;
+2. generate   SYSTEM_PROMPT (12 rules, from the prototype) + sources S1..S8 with context headers -> main model;
               the model also suggests 2-3 follow-up questions on a last 'FOLLOW-UPS:' line
 3. verify     citations: unknown [S#] removed; sources renumbered 1..n in the order they are cited
               numbers & dates: every rate, fee, amount and date in the answer must appear in the sources given
@@ -215,6 +215,44 @@ def unsupported(answer_text: str, sources: list[dict], question: str) -> list[st
     src_dates = dates_in(src_text) | {str(s.get(k)) for s in sources for k in ("effective_date", "checked_date") if s.get(k)}
     bad += sorted(d for d in dates_in(body) - src_dates)
     return bad_phones + bad
+
+
+# Repair: after the retry still has unconfirmed figures, drop just the lines / sentences / table rows that carry
+# them and keep the rest - if enough confirmed, cited content is left (Dec 17: one invented 'Form 16' example threw
+# away an otherwise correct, cited documents answer).
+MIN_KEEP_SHARE = 0.5         # at least half of the answer's text must survive the repair
+
+
+def drop_unsupported(answer_text: str, sources: list[dict], question: str) -> tuple[str, int]:
+    """(repaired text, pieces dropped). Table rows and list items are dropped whole; other lines sentence by sentence.
+    Headers of a table are never dropped (its rows are checked one by one)."""
+    def bad(piece: str) -> bool:
+        return bool(unsupported(piece, sources, question))
+
+    out, dropped = [], 0
+    for line in answer_text.split("\n"):
+        stripped = line.strip()
+        if not stripped or not bad(stripped):
+            out.append(line)
+            continue
+        if stripped.startswith("|") or re.match(r"^([-*•]|\d+[.)])\s", stripped):
+            dropped += 1                                  # a table row / list item: drop it whole
+            continue
+        parts = re.split(r"(?<=[.!?।])\s+", line)
+        kept = [p for p in parts if not bad(p)]
+        dropped += len(parts) - len(kept)
+        if kept:
+            out.append(" ".join(kept))
+    return "\n".join(out).strip(), dropped
+
+
+def repaired(answer_text: str, sources: list[dict], question: str) -> str | None:
+    """The repaired answer when it is clean, still cited and keeps enough of the original; otherwise None."""
+    text, dropped = drop_unsupported(answer_text, sources, question)
+    plain = len(CITE.sub("", answer_text).strip()) or 1
+    if not dropped or unsupported(text, sources, question) or not CITE.search(text):
+        return None
+    return text if len(CITE.sub("", text).strip()) / plain >= MIN_KEEP_SHARE else None
 
 
 # ---------- the answer ----------

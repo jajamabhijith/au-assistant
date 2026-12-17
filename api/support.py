@@ -11,6 +11,8 @@ import sys
 import threading
 import time
 from collections import OrderedDict, deque
+from functools import lru_cache
+from pathlib import Path
 
 CACHE_TTL_S = 3600          # cached answers live an hour (and a new index version starts a fresh cache)
 RATE_PER_MINUTE = 20        # per client (IP) - a person types far slower; a script hammering the API does not
@@ -18,10 +20,28 @@ RATE_BURST_10S = 6          # ... and at most 6 in any 10 seconds
 
 
 # ---------------- answer cache ----------------
-def cache_key(index_version: int | None, language: str, masked_message: str) -> str:
-    """Same question (case/spacing ignored), same reply language, same index version -> same answer."""
+ANSWER_CODE = ("core/retrieval", "core/answering", "core/assistant", "core/common")
+
+
+@lru_cache(maxsize=1)
+def code_version() -> str:
+    """Hash of the code that shapes an answer (search, ranking, prompts, pipeline). Any change starts a fresh cache,
+    so a fix is never hidden behind an answer cached before it (Dec 17: T08/T22 came back from the cache in 31 ms)."""
+    root = Path(__file__).resolve().parent.parent
+    h = hashlib.sha256()
+    for folder in ANSWER_CODE:
+        for f in sorted((root / folder).rglob("*.py")):
+            h.update(f.relative_to(root).as_posix().encode())
+            h.update(f.read_bytes())
+    return h.hexdigest()[:12]
+
+
+def cache_key(index_version: int | None, language: str, masked_message: str, code: str | None = None) -> str:
+    """Same question (case/spacing ignored), same reply language, same index version, same answer code -> same
+    answer."""
     norm = re.sub(r"\s+", " ", masked_message.strip().lower()).rstrip("?!. ")
-    return "ans:" + hashlib.sha256(f"{index_version}|{language}|{norm}".encode()).hexdigest()[:32]
+    code = code if code is not None else code_version()
+    return "ans:" + hashlib.sha256(f"{index_version}|{code}|{language}|{norm}".encode()).hexdigest()[:32]
 
 
 class MemoryCache:

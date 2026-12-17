@@ -15,7 +15,7 @@ SRC = [{"id": 1, "url": "https://www.au.bank.in/report-unauthorised-transactions
 class Searcher:
     calls = 0
 
-    def search(self, q, k=8, rank_query=None):
+    def search(self, q, k=8, rank_query=None, typed=None):
         Searcher.calls += 1
         return SearchResult(q, 8, SRC, {"total": 3})
 
@@ -77,3 +77,24 @@ def test_diagram():
     for node in ("understand", "route", "search", "generate", "verify", "finalize", "unverified", "not_found",
                  "fixed_reply", "error_reply", "wrap_up"):
         assert node in text
+
+
+def test_repair_keeps_the_confirmed_part():
+    bad = ("Call 1800 1200 1200 and press 2 to block your card [S1].\n"
+           "- Keep your card details ready [S1]\n"
+           "- Also bring Form 16 [S1]")
+    llm = LLM(bad, bad)
+    g = build(llm, Searcher(), Router(verify=False))
+    path = visited(g, message="How do I block my card?", history=[])
+    assert path[-4:] == ["verify", "repair", "finalize", "wrap_up"]
+    u, a = run(build(LLM(bad, bad), Searcher(), Router(verify=False)), "How do I block my card?", [])
+    assert a.status == "answered" and "Form 16" not in a.text and "press 2" in a.text
+
+
+def test_drop_unsupported_rows_and_sentences():
+    from core.answering.answer import drop_unsupported, repaired
+    text = ("Block it in the app [S1]. You can also pay ₹4,999 [S1].\n"
+            "| Step | Detail |\n|---|---|\n| Call | 1800 1200 1200 [S1] |\n| Fee | ₹4,999 [S1] |")
+    out, n = drop_unsupported(text, SRC, "block card")
+    assert n == 2 and "4,999" not in out and "Block it in the app" in out and "| Step | Detail |" in out
+    assert repaired("Pay ₹4,999 [S1].", SRC, "q") is None                  # nothing confirmed left

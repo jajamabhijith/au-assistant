@@ -37,6 +37,8 @@ BUSINESS_PAGE = re.compile(r"/business-banking/|business[-\s]app|/business/|\bbu
                            r"\bcommercial\b|current[-\s]account", re.I)   # 'within 2 business days' is not business
 BUSINESS_ASK = re.compile(r"\b(business|current\s+account|company|firm|corporate|commercial|msme|sme|merchant|"
                           r"proprietor|trade)\b", re.I)
+HUB_BOOST = 1.5          # topic search ('FD', 'cards'): the topic's own main page (address = the topic) - Dec 17:
+                         # a bare 'FD' was answered from the COVID Shield Deposit page and a blog
 OTHER_ACCOUNT = 0.5      # fee chunks of a different account when the question names one
 TABLE_BOOST = 1.4        # rate/fee question: the answer is in a table, not in the notes around it
 TERMS_PENALTY = 0.6      # ... and "Terms and Conditions" text is rarely the answer
@@ -79,6 +81,15 @@ def names_product(chunk: dict, query: str) -> bool:
     return name_matches(product_name(chunk), query) or name_matches(slug, query)
 
 
+def is_hub(chunk: dict, query_words: set[str]) -> bool:
+    """The page's address names exactly the topic: '/fixed-deposits' for 'FD' (abbreviations already expanded)."""
+    if chunk.get("content_type") in ("blog", "campaign", "legacy"):
+        return False
+    slug = word_set(chunk.get("url", "").rstrip("/").rsplit("/", 1)[-1].replace("-", " ")) - FILLER
+    q = {w[:-1] if len(w) > 3 and w.endswith("s") and w not in ("savings", "plus") else w for w in query_words}
+    return bool(slug) and slug <= q
+
+
 def segment_penalty(chunk: dict, query: str) -> float:
     """Bulk-deposit (>= 3 crore), business, Green FD and FCNR pages answer a plain question with the wrong table -
     unless the question asks for them."""
@@ -119,8 +130,11 @@ def number_types(query: str) -> list[str]:
     return [ctype for p, ctype, _ in INTENT_BOOST if ctype in ("rates", "charges") and p.search(query)]
 
 
-def priority(chunk: dict, query: str, named_accounts: set[str] | frozenset = frozenset()) -> float:
+def priority(chunk: dict, query: str, named_accounts: set[str] | frozenset = frozenset(),
+             topic_words: set[str] | None = None) -> float:
     w = TYPE_WEIGHT.get(chunk.get("content_type", ""), 1.0) * segment_penalty(chunk, query)
+    if topic_words and is_hub(chunk, topic_words):
+        w *= HUB_BOOST
     asks_numbers = bool(number_types(query))
     if asks_numbers and chunk.get("content_type") in ("rates", "charges"):
         if chunk.get("kind") == "table":
@@ -146,10 +160,12 @@ def rrf(*rankings: list) -> dict:
     return fused
 
 
-def select(chunks: dict, fused: dict, query: str, k: int, named_accounts=frozenset(), use_priority=True) -> list[tuple]:
+def select(chunks: dict, fused: dict, query: str, k: int, named_accounts=frozenset(), use_priority=True,
+           topic_words: set[str] | None = None) -> list[tuple]:
     """chunks: {id: chunk}. Returns [(id, final score)] - priority-weighted, at most MAX_PER_DOC per document,
     without variant rate tables the question didn't ask for (when a plain table of that type is there)."""
-    final = {cid: s * (priority(chunks[cid], query, named_accounts) if use_priority else 1.0) for cid, s in fused.items()}
+    final = {cid: s * (priority(chunks[cid], query, named_accounts, topic_words) if use_priority else 1.0)
+             for cid, s in fused.items()}
     # A plain table of the same type is among the candidates -> variant tables are left out entirely: shown to the
     # model, they get listed anyway (six FD types for '2 year FD') and their dates get mixed up (Dec 16).
     plain_types = {chunks[c].get("content_type") for c in final

@@ -1,0 +1,599 @@
+/*!
+ * AU Bank website assistant - embeddable widget (Day 4)
+ *
+ *   <script src="https://YOUR-API/widget/au-assistant.js" defer></script>
+ *   <au-assistant api-base="https://YOUR-API"></au-assistant>                  chat button (default)
+ *   <au-assistant mode="searchbar" api-base="https://YOUR-API"></au-assistant> inline search bar
+ *
+ * Attributes: api-base, mode (chat | searchbar), language (english | hindi | hinglish), position (right | left),
+ *             primary-color (#hex), open (start open, chat mode)
+ * Config object (optional, before the script runs or any time):  window.AU_ASSISTANT_CONFIG = { apiBase, language,
+ *             primaryColor, position }   or   element.configure({...})
+ * JavaScript API: open() close() toggle() ask(text) startJourney(id) setLanguage(lang) newChat()
+ * Events (bubble from the element): au-open, au-close, au-answer {detail: response}, au-feedback {detail}
+ *
+ * No dependencies, no build step. Shadow DOM keeps the host page's CSS out and ours in.
+ * Safety: answers are rendered from a small Markdown subset after HTML-escaping (no raw HTML from the model);
+ * links open only http(s) and tel: addresses.
+ */
+(() => {
+  "use strict";
+  if (customElements.get("au-assistant")) return;
+
+  const VERSION = "1.0.0";
+  const STORE_PREFIX = "au-assistant:";
+  const MAX_SAVED = 30;                    // messages kept for the tab (sessionStorage), so a page change keeps the chat
+
+  // ---------------- small helpers ----------------
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const safeUrl = (u) => /^(https?:\/\/|tel:)/i.test(String(u || "").trim()) ? String(u).trim() : null;
+  const fill = (tpl, values) => String(tpl).replace(/\{(\w+)\}/g, (_, k) => values[k] ?? "");
+
+  const storage = {
+    get(key) { try { return JSON.parse(sessionStorage.getItem(key) || "null"); } catch { return null; } },
+    set(key, value) { try { sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode: in memory only */ } },
+    del(key) { try { sessionStorage.removeItem(key); } catch { /* ignore */ } },
+  };
+
+  // Markdown subset -> HTML. Input is escaped first, so the model can never inject markup.
+  function inline(text, sources) {
+    let t = text;
+    t = t.replace(/`([^`]+)`/g, "<code>$1</code>");
+    t = t.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    t = t.replace(/(^|[\s(])\*([^*\s][^*]*)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>");
+    t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, label, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`);
+    t = t.replace(/\[(\d{1,2})\]/g, (m, n) => {
+      const s = sources[Number(n) - 1];
+      const url = s && safeUrl(s.url);
+      return url ? `<a class="cite" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Source ${n}: ${esc(s.title)}">[${n}]</a>` : m;
+    });
+    t = t.replace(/&lt;br\s*\/?&gt;/gi, "<br>");
+    return t;
+  }
+
+  function markdown(md, sources = []) {
+    const lines = esc(md).replace(/\r/g, "").split("\n");
+    const out = [];
+    let i = 0;
+    const isTableRow = (l) => /^\s*\|.*\|\s*$/.test(l);
+    const isSep = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+    const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim(), sources));
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!line.trim()) { i++; continue; }
+      if (isTableRow(line) && i + 1 < lines.length && isSep(lines[i + 1])) {
+        const head = cells(line);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && isTableRow(lines[i])) rows.push(cells(lines[i++]));
+        out.push(`<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+        continue;
+      }
+      const h = line.match(/^\s*(#{1,4})\s+(.*)$/);
+      if (h) { out.push(`<p class="h">${inline(h[2], sources)}</p>`); i++; continue; }
+      if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) { i++; continue; }
+      if (/^\s*([-*•]|\d+[.)])\s+/.test(line)) {
+        const ordered = /^\s*\d+[.)]\s+/.test(line);
+        const items = [];
+        while (i < lines.length && /^\s*([-*•]|\d+[.)])\s+/.test(lines[i])) {
+          items.push(inline(lines[i].replace(/^\s*([-*•]|\d+[.)])\s+/, ""), sources));
+          i++;
+        }
+        out.push(`<${ordered ? "ol" : "ul"}>${items.map((x) => `<li>${x}</li>`).join("")}</${ordered ? "ol" : "ul"}>`);
+        continue;
+      }
+      const para = [];
+      while (i < lines.length && lines[i].trim() && !isTableRow(lines[i]) && !/^\s*(#{1,4}\s|[-*•]\s|\d+[.)]\s)/.test(lines[i])) para.push(inline(lines[i++].trim(), sources));
+      out.push(`<p>${para.join("<br>")}</p>`);
+    }
+    return out.join("");
+  }
+
+  // ---------------- styles ----------------
+  const CSS = `
+  :host { --au-primary: #6d28d9; --au-primary-ink: #fff; --au-ink: #1f2933; --au-muted: #52606d; --au-line: #d9dee5;
+          --au-bg: #fff; --au-soft: #f4f5f7; --au-focus: #1d4ed8; --au-radius: 14px;
+          font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif;
+          font-size: 15px; line-height: 1.5; color: var(--au-ink); }
+  * { box-sizing: border-box; }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--au-focus); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  [hidden] { display: none !important; }
+
+  /* launcher (chat mode) */
+  .launcher { position: fixed; bottom: 20px; right: 20px; z-index: 2147483000; display: flex; align-items: center; gap: 8px;
+              background: var(--au-primary); color: var(--au-primary-ink); border: 0; border-radius: 999px;
+              padding: 12px 18px; box-shadow: 0 6px 20px rgba(0,0,0,.18); font-weight: 600; }
+  :host([position="left"]) .launcher, :host([position="left"]) .panel { right: auto; left: 20px; }
+  .launcher svg { width: 22px; height: 22px; }
+
+  /* panel (chat mode) */
+  .panel { position: fixed; bottom: 84px; right: 20px; z-index: 2147483001; width: min(420px, calc(100vw - 40px));
+           height: min(640px, calc(100vh - 110px)); background: var(--au-bg); border: 1px solid var(--au-line);
+           border-radius: var(--au-radius); box-shadow: 0 12px 40px rgba(0,0,0,.22); display: flex; flex-direction: column; overflow: hidden; }
+  .head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 16px; background: var(--au-primary); color: var(--au-primary-ink); }
+  .head .titles { flex: 1; min-width: 0; }
+  .head .title { font-weight: 700; margin: 0; font-size: 16px; }
+  .head .subtitle { font-size: 12.5px; opacity: .92; margin: 0; }
+  .icon-btn { background: transparent; border: 0; color: inherit; border-radius: 8px; padding: 6px; display: inline-flex; }
+  .icon-btn svg { width: 20px; height: 20px; }
+  .head select { background: rgba(255,255,255,.15); color: inherit; border: 1px solid rgba(255,255,255,.5); border-radius: 8px; padding: 4px 6px; font-size: 13px; }
+  .head select option { color: #1f2933; }
+  .log { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; background: var(--au-soft); }
+  .composer { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--au-line); background: var(--au-bg); }
+  .composer textarea, .bar input { flex: 1; resize: none; border: 1px solid #8a94a3; border-radius: 10px; padding: 10px 12px; min-height: 44px; max-height: 120px; background: #fff; }
+  .send { background: var(--au-primary); color: var(--au-primary-ink); border: 0; border-radius: 10px; padding: 0 14px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .send svg { width: 20px; height: 20px; }
+  .send:disabled { opacity: .55; cursor: not-allowed; }
+  .disclaimer { font-size: 12px; color: var(--au-muted); padding: 0 12px 10px; background: var(--au-bg); margin: 0; }
+
+  /* messages */
+  .msg { max-width: 92%; padding: 10px 12px; border-radius: 12px; word-wrap: break-word; overflow-wrap: anywhere; }
+  .msg.user { align-self: flex-end; background: var(--au-primary); color: var(--au-primary-ink); border-bottom-right-radius: 4px; white-space: pre-wrap; }
+  .msg.bot { align-self: flex-start; background: var(--au-bg); border: 1px solid var(--au-line); border-bottom-left-radius: 4px; width: 92%; }
+  .msg.bot p { margin: 0 0 8px; } .msg.bot p:last-child { margin-bottom: 0; }
+  .msg.bot .h { font-weight: 700; margin-top: 4px; }
+  .msg.bot ul, .msg.bot ol { margin: 0 0 8px; padding-left: 20px; }
+  .msg.bot a { color: #1d4ed8; }
+  .msg.bot a.cite { font-size: 12px; text-decoration: none; font-weight: 600; vertical-align: super; line-height: 0; }
+  .table-wrap { overflow-x: auto; margin: 6px 0 8px; border: 1px solid var(--au-line); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid var(--au-line); text-align: left; vertical-align: top; }
+  th { background: var(--au-soft); font-weight: 600; }
+  .steps { font-size: 13px; color: var(--au-muted); display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--au-primary); animation: pulse 1s infinite ease-in-out; flex: none; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } * { scroll-behavior: auto !important; transition: none !important; } }
+
+  .sources { margin-top: 10px; border-top: 1px solid var(--au-line); padding-top: 8px; font-size: 13px; }
+  .sources .label, .chips-label { font-weight: 600; font-size: 12.5px; color: var(--au-muted); margin: 0 0 4px; }
+  .sources ol { margin: 0; padding-left: 18px; }
+  .sources li { margin-bottom: 3px; }
+  .sources .date { color: var(--au-muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { background: #fff; border: 1px solid #8a94a3; border-radius: 999px; padding: 6px 12px; font-size: 13.5px; text-align: left; }
+  .chip:hover { background: var(--au-soft); }
+  .chip.primary { background: var(--au-primary); color: var(--au-primary-ink); border-color: var(--au-primary); }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .action { display: inline-block; background: var(--au-primary); color: var(--au-primary-ink) !important; text-decoration: none; border-radius: 8px; padding: 6px 12px; font-size: 13.5px; font-weight: 600; }
+  .feedback { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 13px; color: var(--au-muted); flex-wrap: wrap; }
+  .feedback button { background: #fff; border: 1px solid #8a94a3; border-radius: 8px; padding: 3px 10px; font-size: 13px; }
+  .feedback button[aria-pressed="true"] { background: var(--au-primary); color: var(--au-primary-ink); border-color: var(--au-primary); }
+  .feedback form { display: flex; gap: 6px; width: 100%; margin-top: 4px; }
+  .feedback textarea { flex: 1; border: 1px solid #8a94a3; border-radius: 8px; padding: 6px 8px; min-height: 36px; resize: vertical; }
+  .welcome .greet { margin: 0 0 8px; }
+  .journey-title { font-weight: 600; margin: 0 0 6px; }
+
+  /* search bar mode */
+  .bar-wrap { position: relative; width: 100%; }
+  .bar { display: flex; gap: 8px; }
+  .results { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 2147482000; background: var(--au-bg);
+             border: 1px solid var(--au-line); border-radius: var(--au-radius); box-shadow: 0 12px 40px rgba(0,0,0,.18);
+             max-height: min(70vh, 620px); overflow-y: auto; padding: 14px; }
+  .results .msg.bot { width: 100%; max-width: 100%; border: 0; padding: 0; }
+  .results-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .results-head .q { font-weight: 600; margin: 0; }
+  .results-foot { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+
+  /* phones: the chat panel takes the whole screen */
+  @media (max-width: 600px) {
+    .panel { inset: 0; width: 100vw; height: 100dvh; max-height: none; border-radius: 0; border: 0; bottom: 0; right: 0; left: 0; }
+    .launcher { bottom: 14px; right: 14px; }
+    .launcher .label { display: none; }
+    .results { position: fixed; inset: 0; max-height: none; border-radius: 0; top: 0; }
+  }`;
+
+  const ICON = {
+    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
+    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12l16-8-6 16-2-6-8-2z"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+    reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+  };
+
+  // Shared per API address, so the search bar and the chat button on one page continue the same conversation.
+  const instances = new Set();
+
+  class AUAssistant extends HTMLElement {
+    static get observedAttributes() { return ["language", "primary-color", "api-base", "mode"]; }
+
+    constructor() {
+      super();
+      this.root = this.attachShadow({ mode: "open" });
+      this.cfg = null;            // /v1/config for the current language
+      this.isOpen = false;
+      this.busy = false;
+      this.journey = null;        // {def, step, values}
+      this.controller = null;
+      this.options = Object.assign({}, window.AU_ASSISTANT_CONFIG || {});
+      // built once: styles, the part that re-renders, and a live region that survives re-renders (screen readers)
+      this.root.innerHTML = `<style>${CSS}</style><div class="app"></div><div class="live sr" aria-live="polite" aria-atomic="true"></div>`;
+      this.app = this.root.querySelector(".app");
+      this.root.addEventListener("keydown", (e) => this.onKey(e));
+    }
+
+    // ---------- settings ----------
+    get apiBase() { return (this.getAttribute("api-base") ?? this.options.apiBase ?? "").replace(/\/+$/, ""); }
+    get mode() { return (this.getAttribute("mode") || this.options.mode || "chat") === "searchbar" ? "searchbar" : "chat"; }
+    get language() { return this.getAttribute("language") || this.options.language || "english"; }
+    get storeKey() { return STORE_PREFIX + (this.apiBase || location.origin); }
+    get state() { return storage.get(this.storeKey) || { sid: null, messages: [] }; }
+    set state(v) { v.messages = v.messages.slice(-MAX_SAVED); storage.set(this.storeKey, v); }
+    get s() { return (this.cfg && this.cfg.strings) || {}; }
+
+    configure(opts = {}) {
+      Object.assign(this.options, opts);
+      if (opts.primaryColor) this.setAttribute("primary-color", opts.primaryColor);
+      if (opts.position) this.setAttribute("position", opts.position);
+      if (opts.language) this.setLanguage(opts.language); else this.render();
+      return this;
+    }
+
+    connectedCallback() {
+      instances.add(this);
+      const color = this.getAttribute("primary-color") || this.options.primaryColor;
+      if (color) this.style.setProperty("--au-primary", color);
+      if (!this.getAttribute("position") && this.options.position) this.setAttribute("position", this.options.position);
+      this.loadConfig().then(() => {
+        this.render();
+        if (this.hasAttribute("open") && this.mode === "chat") this.open();
+      });
+    }
+
+    disconnectedCallback() { instances.delete(this); if (this.controller) this.controller.abort(); }
+
+    attributeChangedCallback(name, oldV, newV) {
+      if (!this.isConnected || oldV === newV) return;
+      if (name === "primary-color" && newV) this.style.setProperty("--au-primary", newV);
+      if (name === "language") this.loadConfig().then(() => this.render());
+      if (name === "mode") this.render();
+    }
+
+    async loadConfig() {
+      try {
+        const r = await fetch(`${this.apiBase}/v1/config?language=${encodeURIComponent(this.language)}`);
+        if (!r.ok) throw new Error(String(r.status));
+        this.cfg = await r.json();
+      } catch {
+        this.cfg = this.cfg || { strings: { title: "Assistant", open: "Ask", close: "Close", send: "Send", placeholder: "Ask a question",
+          error: "Sorry, the assistant is not available right now.", sources: "Sources", steps: {} }, suggested: [], journeys: [],
+          languages: [], limits: { max_chars: 1500 }, features: {} };
+      }
+    }
+
+    // ---------- public API ----------
+    open() {
+      if (this.mode !== "chat") return this.root.querySelector(".bar input")?.focus();
+      this.isOpen = true;
+      this.render();
+      this.dispatchEvent(new CustomEvent("au-open", { bubbles: true, composed: true }));
+      requestAnimationFrame(() => this.root.querySelector(".composer textarea")?.focus());
+    }
+
+    close() {
+      if (this.mode !== "chat") return this.closeResults();
+      this.isOpen = false;
+      this.render();
+      this.dispatchEvent(new CustomEvent("au-close", { bubbles: true, composed: true }));
+      requestAnimationFrame(() => this.root.querySelector(".launcher")?.focus());
+    }
+
+    toggle() { return this.isOpen ? this.close() : this.open(); }
+
+    async setLanguage(lang) { this.setAttribute("language", lang); }
+
+    newChat() {
+      if (this.controller) this.controller.abort();
+      this.state = { sid: null, messages: [] };
+      this.journey = null;
+      instances.forEach((w) => w.render());
+    }
+
+    startJourney(id) {
+      const def = (this.cfg?.journeys || []).find((j) => j.id === id);
+      if (!def) return;
+      if (this.mode === "chat" && !this.isOpen) this.open();
+      this.journey = { def, step: 0, values: {} };
+      this.render();
+      this.focusFirst(".journey .chip");
+    }
+
+    async ask(text) {
+      text = String(text || "").trim();
+      if (!text || this.busy) return;
+      const max = this.cfg?.limits?.max_chars || 1500;
+      if (text.length > max) { this.announce(fill(this.s.too_long || "Too long", { max })); return; }
+      if (this.mode === "chat" && !this.isOpen) this.open();
+      this.journey = null;
+      const st = this.state;
+      st.messages.push({ role: "user", text });
+      st.messages.push({ role: "bot", pending: true, step: null });
+      this.state = st;
+      this.busy = true;
+      this.lastQuestion = text;
+      instances.forEach((w) => w.render());
+      if (this.mode === "searchbar") this.showResults();
+
+      this.controller = new AbortController();
+      let answer = null;
+      try {
+        const r = await fetch(`${this.apiBase}/v1/chat/stream`, {
+          method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+          body: JSON.stringify({ message: text, session_id: st.sid || undefined, channel: "web" }),
+          signal: this.controller.signal,
+        });
+        if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
+        const reader = r.body.getReader();
+        const dec = new TextDecoder();
+        let buf = "";
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let cut;
+          while ((cut = buf.indexOf("\n\n")) >= 0) {
+            const block = buf.slice(0, cut);
+            buf = buf.slice(cut + 2);
+            const ev = (block.match(/^event: (.*)$/m) || [])[1];
+            const data = (block.match(/^data: (.*)$/m) || [])[1];
+            if (!ev || !data) continue;
+            let d; try { d = JSON.parse(data); } catch { continue; }
+            if (ev === "session") this.updateLast((m, s) => { s.sid = d.session_id; });
+            else if (ev === "step") this.updateLast((m) => { m.step = d.node; });
+            else if (ev === "answer") answer = d;
+          }
+        }
+        if (!answer) throw new Error("no answer");
+        this.updateLast((m, s) => { Object.assign(m, { pending: false, step: null, data: answer }); s.sid = answer.session_id; });
+        this.announce(answer.answer.replace(/[*#|`]/g, "").slice(0, 400));
+        this.dispatchEvent(new CustomEvent("au-answer", { bubbles: true, composed: true, detail: answer }));
+      } catch (e) {
+        if (e.name === "AbortError") return;
+        this.updateLast((m) => { Object.assign(m, { pending: false, error: true }); });
+        this.announce(this.s.error || "Error");
+      } finally {
+        this.busy = false;
+        this.controller = null;
+        instances.forEach((w) => w.render());
+      }
+    }
+
+    // ---------- internals ----------
+    updateLast(fn) {
+      const st = this.state;
+      const m = st.messages[st.messages.length - 1];
+      if (m) fn(m, st);
+      this.state = st;
+      instances.forEach((w) => w.render());
+    }
+
+    announce(text) {
+      const live = this.root.querySelector(".live");
+      if (live) { live.textContent = ""; setTimeout(() => { live.textContent = text; }, 50); }
+    }
+
+    focusFirst(sel) { requestAnimationFrame(() => this.root.querySelector(sel)?.focus()); }
+
+    showResults() { this.resultsOpen = true; this.render(); }
+    closeResults() { this.resultsOpen = false; this.render(); this.root.querySelector(".bar input")?.focus(); }
+
+    async sendFeedback(messageId, helpful, comment) {
+      try {
+        await fetch(`${this.apiBase}/v1/feedback`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message_id: messageId, helpful, comment: comment || undefined }) });
+      } catch { /* feedback is best effort */ }
+      const st = this.state;
+      const m = st.messages.find((x) => x.data && x.data.message_id === messageId);
+      if (m) { m.feedback = { helpful, sent: comment !== null }; this.state = st; }
+      this.dispatchEvent(new CustomEvent("au-feedback", { bubbles: true, composed: true, detail: { message_id: messageId, helpful } }));
+      instances.forEach((w) => w.render());
+    }
+
+    // ---------- rendering ----------
+    render() {
+      if (!this.cfg) return;
+      const scroll = this.root.querySelector(".log, .results");
+      const atBottom = !scroll || scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40;
+      const active = this.root.activeElement;
+      const activeKey = active && active.dataset ? active.dataset.key : null;
+      const draft = this.root.querySelector(".composer textarea, .bar input")?.value || "";
+
+      this.app.innerHTML = this.mode === "searchbar" ? this.searchbarHtml() : this.chatHtml();
+      const input = this.root.querySelector(".composer textarea, .bar input");
+      if (input) input.value = draft;
+      this.bind();
+      const box = this.root.querySelector(".log, .results");
+      if (box && atBottom) box.scrollTop = box.scrollHeight;
+      if (activeKey) {                       // keep keyboard focus; if that control is gone, go back to the input
+        const again = this.root.querySelector(`[data-key="${activeKey}"]`);
+        if (again) again.focus();
+        else if (this.isOpen || this.resultsOpen) this.root.querySelector('[data-key="input"]')?.focus();
+      }
+    }
+
+    chatHtml() {
+      const s = this.s;
+      if (!this.isOpen) {
+        return `<button class="launcher" type="button" data-act="open" data-key="launcher" aria-haspopup="dialog" aria-expanded="false">
+          ${ICON.chat}<span class="label">${esc(s.open)}</span></button>`;
+      }
+      const langs = (this.cfg.languages || []).map((l) => `<option value="${esc(l.code)}" ${l.code === this.cfg.language ? "selected" : ""}>${esc(l.label)}</option>`).join("");
+      return `
+        <button class="launcher" type="button" data-act="close" data-key="launcher" aria-haspopup="dialog" aria-expanded="true">${ICON.chat}<span class="label">${esc(s.close)}</span></button>
+        <section class="panel" role="dialog" aria-modal="false" aria-labelledby="au-title">
+          <div class="head">
+            <div class="titles"><p class="title" id="au-title">${esc(s.title)}</p><p class="subtitle">${esc(s.subtitle || "")}</p></div>
+            ${langs ? `<label class="sr" for="au-lang">${esc(s.language || "Language")}</label><select id="au-lang" data-key="lang">${langs}</select>` : ""}
+            <button class="icon-btn" type="button" data-act="new" data-key="new" aria-label="${esc(s.new_chat || "New chat")}" title="${esc(s.new_chat || "New chat")}">${ICON.reset}</button>
+            <button class="icon-btn" type="button" data-act="close" data-key="close" aria-label="${esc(s.close)}" title="${esc(s.close)}">${ICON.close}</button>
+          </div>
+          <div class="log" role="log" aria-label="${esc(s.title)}" tabindex="0">${this.conversationHtml()}</div>
+          <form class="composer" data-act="submit">
+            <label class="sr" for="au-input">${esc(s.placeholder)}</label>
+            <textarea id="au-input" data-key="input" rows="1" maxlength="${this.cfg.limits?.max_chars || 1500}" placeholder="${esc(s.placeholder)}"></textarea>
+            <button class="send" type="submit" data-key="send" aria-label="${esc(s.send)}" ${this.busy ? "disabled" : ""}>${ICON.send}</button>
+          </form>
+          <p class="disclaimer">${esc(s.disclaimer || "")}</p>
+        </section>`;
+    }
+
+    conversationHtml() {
+      const st = this.state;
+      const parts = [];
+      if (!st.messages.length && !this.journey) parts.push(this.welcomeHtml());
+      st.messages.forEach((m, idx) => parts.push(m.role === "user" ? `<div class="msg user">${esc(m.text)}</div>` : this.botHtml(m, idx)));
+      if (this.journey) parts.push(this.journeyHtml());
+      return parts.join("");
+    }
+
+    welcomeHtml() {
+      const s = this.s;
+      const sug = (this.cfg.suggested || []).map((q, i) => `<button class="chip" type="button" data-ask="${esc(q)}" data-key="sug${i}">${esc(q)}</button>`).join("");
+      const jr = (this.cfg.journeys || []).map((j) => `<button class="chip primary" type="button" data-journey="${esc(j.id)}" data-key="j-${esc(j.id)}">${esc(j.title)}</button>`).join("");
+      return `<div class="msg bot welcome"><p class="greet">${esc(s.greeting || "")}</p>
+        ${jr ? `<p class="chips-label">${esc(s.journeys || "")}</p><div class="chips">${jr}</div>` : ""}
+        ${sug ? `<p class="chips-label" style="margin-top:10px">${esc(s.suggested || "")}</p><div class="chips">${sug}</div>` : ""}</div>`;
+    }
+
+    journeyHtml() {
+      const { def, step } = this.journey;
+      const st = def.steps[step];
+      const s = this.s;
+      const opts = st.options.map((o, i) => `<button class="chip" type="button" data-opt="${i}" data-key="opt${i}">${esc(o.label)}</button>`).join("");
+      return `<div class="msg bot journey"><p class="journey-title">${esc(def.title)}</p><p>${esc(st.prompt)}</p>
+        <div class="chips">${opts}</div>
+        <div class="chips">${step > 0 ? `<button class="chip" type="button" data-act="j-back" data-key="jback">← ${esc(s.back)}</button>` : ""}
+        <button class="chip" type="button" data-act="j-cancel" data-key="jcancel">${esc(s.restart)}</button></div></div>`;
+    }
+
+    botHtml(m, idx) {
+      const s = this.s;
+      if (m.pending) {
+        const label = (m.step && s.steps && s.steps[m.step]) || s.thinking || "…";
+        return `<div class="msg bot" aria-busy="true"><div class="steps"><span class="dot" aria-hidden="true"></span><span>${esc(label)}</span></div></div>`;
+      }
+      if (m.error || !m.data) return `<div class="msg bot" role="alert">${esc(s.error)}</div>`;
+      const d = m.data;
+      const src = d.sources || [];
+      const sources = src.length ? `<div class="sources"><p class="label">${esc(s.sources)}</p><ol>${src.map((x) => {
+        const url = safeUrl(x.url);
+        const date = x.date ? ` <span class="date">(${esc(x.date_kind === "effective" ? (s.effective || "w.e.f.") : (s.checked || "checked"))} ${esc(x.date)})</span>` : "";
+        return `<li>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a>` : esc(x.title)}${date}</li>`;
+      }).join("")}</ol></div>` : "";
+      const actions = (d.actions || []).map((a) => { const url = safeUrl(a.url); return url ? `<a class="action" href="${esc(url)}" ${url.startsWith("tel:") ? "" : 'target="_blank" rel="noopener noreferrer"'}>${esc(a.label)}</a>` : ""; }).join("");
+      const last = idx === this.state.messages.length - 1;
+      const ups = last && (d.follow_ups || []).length ? `<p class="chips-label" style="margin-top:10px">${esc(s.follow_ups)}</p><div class="chips">${d.follow_ups.map((q, i) => `<button class="chip" type="button" data-ask="${esc(q)}" data-key="fu${i}">${esc(q)}</button>`).join("")}</div>` : "";
+      return `<div class="msg bot">${markdown(d.answer, src)}${actions ? `<div class="actions">${actions}</div>` : ""}${sources}${ups}${this.feedbackHtml(m)}</div>`;
+    }
+
+    feedbackHtml(m) {
+      const s = this.s;
+      const id = m.data && m.data.message_id;
+      if (!id || this.cfg.features?.feedback === false || !["answered", "not_found", "unverified"].includes(m.data.status)) return "";
+      const fb = m.feedback;
+      if (fb && fb.sent) return `<div class="feedback" role="status">${esc(s.thanks)}</div>`;
+      const yes = fb && fb.helpful === true, no = fb && fb.helpful === false;
+      return `<div class="feedback"><span>${esc(s.helpful)}</span>
+        <button type="button" data-fb="1" data-mid="${id}" data-key="fby${id}" aria-pressed="${yes}">👍 ${esc(s.yes)}</button>
+        <button type="button" data-fb="0" data-mid="${id}" data-key="fbn${id}" aria-pressed="${no}">👎 ${esc(s.no)}</button>
+        ${no ? `<form data-act="fb-comment" data-mid="${id}"><label class="sr" for="fbc${id}">${esc(s.comment_placeholder)}</label>
+          <textarea id="fbc${id}" data-key="fbc${id}" maxlength="500" placeholder="${esc(s.comment_placeholder)}"></textarea>
+          <button type="submit" data-key="fbs${id}">${esc(s.submit)}</button></form>` : ""}</div>`;
+    }
+
+    searchbarHtml() {
+      const s = this.s;
+      const st = this.state;
+      const lastUser = [...st.messages].reverse().find((m) => m.role === "user");
+      const lastBot = st.messages[st.messages.length - 1];
+      const showing = this.resultsOpen && lastUser && lastBot && lastBot.role === "bot";
+      return `<div class="bar-wrap">
+        <form class="bar" role="search" data-act="submit">
+          <label class="sr" for="au-q">${esc(s.placeholder)}</label>
+          <input id="au-q" data-key="input" type="search" maxlength="${this.cfg.limits?.max_chars || 1500}" placeholder="${esc(s.placeholder)}" autocomplete="off"
+                 aria-controls="au-results" aria-expanded="${showing ? "true" : "false"}">
+          <button class="send" type="submit" data-key="send" aria-label="${esc(s.send)}" ${this.busy ? "disabled" : ""}>${ICON.search}</button>
+        </form>
+        <div class="results" id="au-results" role="region" aria-label="${esc(s.title)}" ${showing ? "" : "hidden"}>
+          ${showing ? `<div class="results-head"><p class="q">${esc(lastUser.text)}</p>
+            <button class="icon-btn" type="button" data-act="close" data-key="rclose" aria-label="${esc(s.close)}">${ICON.close}</button></div>
+            ${this.botHtml(lastBot, st.messages.length - 1)}
+            <div class="results-foot">${this.hasChat() ? `<button class="chip primary" type="button" data-act="to-chat" data-key="tochat">${esc(s.continue_chat || s.open)}</button>` : ""}</div>
+            <p class="disclaimer" style="padding:8px 0 0">${esc(s.disclaimer || "")}</p>` : ""}
+        </div></div>`;
+    }
+
+    hasChat() { return [...instances].some((w) => w !== this && w.mode === "chat" && w.storeKey === this.storeKey); }
+
+    // Esc closes the panel / results; on phones (full-screen panel = modal) Tab stays inside the panel
+    onKey(e) {
+      const r = this.root;
+      if (e.key === "Escape" && (this.isOpen || this.resultsOpen)) { e.preventDefault(); this.close(); return; }
+      if (e.key === "Tab" && this.isOpen && window.matchMedia("(max-width: 600px)").matches) {
+        const f = [...r.querySelectorAll(".panel button, .panel textarea, .panel select, .panel a[href], .panel [tabindex='0']")].filter((x) => !x.disabled);
+        if (!f.length) return;
+        const first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && r.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && r.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    }
+
+    bind() {
+      const r = this.root;
+      r.querySelectorAll("[data-act]").forEach((el) => {
+        const act = el.dataset.act;
+        if (el.tagName === "FORM") {
+          el.addEventListener("submit", (e) => {
+            e.preventDefault();
+            if (act === "submit") { const inp = el.querySelector("textarea, input"); const v = inp.value; inp.value = ""; this.ask(v); }
+            if (act === "fb-comment") this.sendFeedback(Number(el.dataset.mid), false, el.querySelector("textarea").value.trim());
+          });
+          return;
+        }
+        el.addEventListener("click", () => {
+          if (act === "open") this.open();
+          else if (act === "close") this.close();
+          else if (act === "new") this.newChat();
+          else if (act === "j-back") { this.journey.step--; this.render(); this.focusFirst(".journey .chip"); }
+          else if (act === "j-cancel") { this.journey = null; this.render(); }
+          else if (act === "to-chat") { const chat = [...instances].find((w) => w.mode === "chat" && w.storeKey === this.storeKey); this.closeResults(); chat && chat.open(); }
+        });
+      });
+      r.querySelectorAll("[data-ask]").forEach((el) => el.addEventListener("click", () => this.ask(el.dataset.ask)));
+      r.querySelectorAll("[data-journey]").forEach((el) => el.addEventListener("click", () => this.startJourney(el.dataset.journey)));
+      r.querySelectorAll("[data-opt]").forEach((el) => el.addEventListener("click", () => {
+        const j = this.journey;
+        const st = j.def.steps[j.step];
+        j.values[st.slot] = st.options[Number(el.dataset.opt)].value;
+        if (j.step + 1 < j.def.steps.length) { j.step++; this.render(); this.focusFirst(".journey .chip"); }
+        else this.ask(fill(j.def.ask, j.values));
+      }));
+      r.querySelectorAll("[data-fb]").forEach((el) => el.addEventListener("click", () => {
+        const mid = Number(el.dataset.mid);
+        if (el.dataset.fb === "1") this.sendFeedback(mid, true, "");
+        else {                                    // 'no': record it now, then offer an optional comment
+          const st = this.state;
+          const m = st.messages.find((x) => x.data && x.data.message_id === mid);
+          if (m) { m.feedback = { helpful: false, sent: false }; this.state = st; }
+          this.sendFeedback(mid, false, null);
+          this.focusFirst(`#fbc${mid}`);
+        }
+      }));
+      const lang = r.querySelector("#au-lang");
+      if (lang) lang.addEventListener("change", () => this.setLanguage(lang.value));
+      const ta = r.querySelector(".composer textarea");
+      if (ta) {
+        ta.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); r.querySelector(".composer").requestSubmit(); }
+        });
+        ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 120) + "px"; });
+      }
+    }
+  }
+
+  AUAssistant.version = VERSION;
+  AUAssistant.markdown = markdown;            // exposed for tests
+  customElements.define("au-assistant", AUAssistant);
+})();

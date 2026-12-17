@@ -151,3 +151,17 @@ def test_business_pages_left_out_of_retail_questions():
     assert 3 in got                                        # no retail charges chunk -> kept
     assert 1 in {c for c, _ in select(chunks, fused, "update mobile number for my business account", 8)}
     assert 3 in {c for c, _ in select(chunks, fused, "IMPS charges on a current account", 8)}
+
+
+def test_topic_search_boosts_the_topics_main_page():
+    from core.retrieval.ranking import is_hub
+    from core.retrieval.search import query_words
+    hub = _c(1, "https://www.au.bank.in/personal-banking/term-deposits/fixed-deposits", "AU Fixed Deposits",
+             kind="text", ctype="product", title="Fixed Deposit Account")
+    niche = _c(2, "https://www.au.bank.in/personal-banking/term-deposits/covid-shield-deposit", "Covid Shield",
+               kind="text", ctype="product", title="COVID Shield Deposit")
+    words = set(query_words("FD"))
+    assert is_hub(hub, words) and not is_hub(niche, words)
+    fused = {1: 0.02, 2: 0.03}
+    assert [c for c, _ in select({1: hub, 2: niche}, fused, "What does AU Bank say about FD?", 8, topic_words=words)][0] == 1
+    assert [c for c, _ in select({1: hub, 2: niche}, fused, "What does AU Bank say about FD?", 8)][0] == 2   # no topic: unchanged
