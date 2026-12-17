@@ -22,6 +22,7 @@
 
   const VERSION = "1.0.0";
   const STORE_PREFIX = "au-assistant:";
+  const LANG_TAG = { english: "en", hindi: "hi", hinglish: "hi-Latn" };     // for screen-reader pronunciation
   const MAX_SAVED = 30;                    // messages kept for the tab (sessionStorage), so a page change keeps the chat
 
   // ---------------- small helpers ----------------
@@ -99,6 +100,7 @@
   button, input, textarea { font: inherit; color: inherit; }
   button { cursor: pointer; }
   :focus-visible { outline: 3px solid var(--au-focus); outline-offset: 2px; }
+  .head :focus-visible, .launcher:focus-visible, .send:focus-visible, .chip.primary:focus-visible { outline-color: #facc15; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   [hidden] { display: none !important; }
 
@@ -117,13 +119,13 @@
   .head .titles { flex: 1; min-width: 0; }
   .head .title { font-weight: 700; margin: 0; font-size: 16px; }
   .head .subtitle { font-size: 12.5px; opacity: .92; margin: 0; }
-  .icon-btn { background: transparent; border: 0; color: inherit; border-radius: 8px; padding: 6px; display: inline-flex; }
+  .icon-btn { background: transparent; border: 0; color: inherit; border-radius: 8px; padding: 8px; display: inline-flex; min-width: 36px; min-height: 36px; align-items: center; justify-content: center; }
   .icon-btn svg { width: 20px; height: 20px; }
   .head select { background: rgba(255,255,255,.15); color: inherit; border: 1px solid rgba(255,255,255,.5); border-radius: 8px; padding: 4px 6px; font-size: 13px; }
   .head select option { color: #1f2933; }
   .log { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; background: var(--au-soft); }
   .composer { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--au-line); background: var(--au-bg); }
-  .composer textarea, .bar input { flex: 1; resize: none; border: 1px solid #8a94a3; border-radius: 10px; padding: 10px 12px; min-height: 44px; max-height: 120px; background: #fff; }
+  .composer textarea, .bar input { flex: 1; resize: none; border: 1px solid #6b7280; border-radius: 10px; padding: 10px 12px; min-height: 44px; max-height: 120px; background: #fff; }
   .send { background: var(--au-primary); color: var(--au-primary-ink); border: 0; border-radius: 10px; padding: 0 14px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
   .send svg { width: 20px; height: 20px; }
   .send:disabled { opacity: .55; cursor: not-allowed; }
@@ -153,16 +155,16 @@
   .sources li { margin-bottom: 3px; }
   .sources .date { color: var(--au-muted); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .chip { background: #fff; border: 1px solid #8a94a3; border-radius: 999px; padding: 6px 12px; font-size: 13.5px; text-align: left; }
+  .chip { background: #fff; border: 1px solid #6b7280; border-radius: 999px; padding: 8px 14px; font-size: 13.5px; text-align: left; min-height: 36px; }
   .chip:hover { background: var(--au-soft); }
   .chip.primary { background: var(--au-primary); color: var(--au-primary-ink); border-color: var(--au-primary); }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .action { display: inline-block; background: var(--au-primary); color: var(--au-primary-ink) !important; text-decoration: none; border-radius: 8px; padding: 6px 12px; font-size: 13.5px; font-weight: 600; }
   .feedback { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 13px; color: var(--au-muted); flex-wrap: wrap; }
-  .feedback button { background: #fff; border: 1px solid #8a94a3; border-radius: 8px; padding: 3px 10px; font-size: 13px; }
+  .feedback button { background: #fff; border: 1px solid #6b7280; border-radius: 8px; padding: 6px 12px; font-size: 13px; min-height: 32px; }
   .feedback button[aria-pressed="true"] { background: var(--au-primary); color: var(--au-primary-ink); border-color: var(--au-primary); }
   .feedback form { display: flex; gap: 6px; width: 100%; margin-top: 4px; }
-  .feedback textarea { flex: 1; border: 1px solid #8a94a3; border-radius: 8px; padding: 6px 8px; min-height: 36px; resize: vertical; }
+  .feedback textarea { flex: 1; border: 1px solid #6b7280; border-radius: 8px; padding: 6px 8px; min-height: 36px; resize: vertical; }
   .welcome .greet { margin: 0 0 8px; }
   .journey-title { font-weight: 600; margin: 0 0 6px; }
 
@@ -183,6 +185,8 @@
     .launcher { bottom: 14px; right: 14px; }
     .launcher .label { display: none; }
     .results { position: fixed; inset: 0; max-height: none; border-radius: 0; top: 0; }
+    .composer textarea, .bar input, .feedback textarea { font-size: 16px; }
+    .chip { min-height: 44px; }
   }`;
 
   const ICON = {
@@ -212,6 +216,13 @@
       this.root.innerHTML = `<style>${CSS}</style><div class="app"></div><div class="live sr" aria-live="polite" aria-atomic="true"></div>`;
       this.app = this.root.querySelector(".app");
       this.root.addEventListener("keydown", (e) => this.onKey(e));
+      // Esc also works when focus has moved out to the page (desktop panel is not modal), but never steals
+      // Esc from a field of the host page
+      this._docKey = (e) => {
+        if (e.key !== "Escape" || !(this.isOpen || this.resultsOpen) || e.defaultPrevented) return;
+        const a = document.activeElement;
+        if (a === this || a === document.body || !a || a === document.documentElement) { e.preventDefault(); this.close(); }
+      };
     }
 
     // ---------- settings ----------
@@ -233,6 +244,7 @@
 
     connectedCallback() {
       instances.add(this);
+      document.addEventListener("keydown", this._docKey);
       const color = this.getAttribute("primary-color") || this.options.primaryColor;
       if (color) this.style.setProperty("--au-primary", color);
       if (!this.getAttribute("position") && this.options.position) this.setAttribute("position", this.options.position);
@@ -242,7 +254,11 @@
       });
     }
 
-    disconnectedCallback() { instances.delete(this); if (this.controller) this.controller.abort(); }
+    disconnectedCallback() {
+      instances.delete(this);
+      document.removeEventListener("keydown", this._docKey);
+      if (this.controller) this.controller.abort();
+    }
 
     attributeChangedCallback(name, oldV, newV) {
       if (!this.isConnected || oldV === newV) return;
@@ -267,6 +283,7 @@
     open() {
       if (this.mode !== "chat") return this.root.querySelector(".bar input")?.focus();
       this.isOpen = true;
+      if (window.matchMedia("(max-width: 600px)").matches) { this._overflow = document.documentElement.style.overflow; document.documentElement.style.overflow = "hidden"; }
       this.render();
       this.dispatchEvent(new CustomEvent("au-open", { bubbles: true, composed: true }));
       requestAnimationFrame(() => this.root.querySelector(".composer textarea")?.focus());
@@ -275,6 +292,7 @@
     close() {
       if (this.mode !== "chat") return this.closeResults();
       this.isOpen = false;
+      if (this._overflow !== undefined) { document.documentElement.style.overflow = this._overflow; this._overflow = undefined; }
       this.render();
       this.dispatchEvent(new CustomEvent("au-close", { bubbles: true, composed: true }));
       requestAnimationFrame(() => this.root.querySelector(".launcher")?.focus());
@@ -315,6 +333,7 @@
       this.lastQuestion = text;
       instances.forEach((w) => w.render());
       if (this.mode === "searchbar") this.showResults();
+      this.announce(this.s.thinking || "…");
 
       this.controller = new AbortController();
       let answer = null;
@@ -400,6 +419,7 @@
       const activeKey = active && active.dataset ? active.dataset.key : null;
       const draft = this.root.querySelector(".composer textarea, .bar input")?.value || "";
 
+      this.app.setAttribute("lang", LANG_TAG[this.cfg.language] || "en");
       this.app.innerHTML = this.mode === "searchbar" ? this.searchbarHtml() : this.chatHtml();
       const input = this.root.querySelector(".composer textarea, .bar input");
       if (input) input.value = draft;
@@ -416,20 +436,20 @@
     chatHtml() {
       const s = this.s;
       if (!this.isOpen) {
-        return `<button class="launcher" type="button" data-act="open" data-key="launcher" aria-haspopup="dialog" aria-expanded="false">
+        return `<button class="launcher" type="button" data-act="open" data-key="launcher" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(s.open)}">
           ${ICON.chat}<span class="label">${esc(s.open)}</span></button>`;
       }
       const langs = (this.cfg.languages || []).map((l) => `<option value="${esc(l.code)}" ${l.code === this.cfg.language ? "selected" : ""}>${esc(l.label)}</option>`).join("");
       return `
-        <button class="launcher" type="button" data-act="close" data-key="launcher" aria-haspopup="dialog" aria-expanded="true">${ICON.chat}<span class="label">${esc(s.close)}</span></button>
-        <section class="panel" role="dialog" aria-modal="false" aria-labelledby="au-title">
+        <button class="launcher" type="button" data-act="close" data-key="launcher" aria-haspopup="dialog" aria-expanded="true" aria-label="${esc(s.close)}">${ICON.chat}<span class="label">${esc(s.close)}</span></button>
+        <section class="panel" role="dialog" aria-modal="${window.matchMedia("(max-width: 600px)").matches}" aria-labelledby="au-title">
           <div class="head">
-            <div class="titles"><p class="title" id="au-title">${esc(s.title)}</p><p class="subtitle">${esc(s.subtitle || "")}</p></div>
+            <div class="titles"><h2 class="title" id="au-title">${esc(s.title)}</h2><p class="subtitle">${esc(s.subtitle || "")}</p></div>
             ${langs ? `<label class="sr" for="au-lang">${esc(s.language || "Language")}</label><select id="au-lang" data-key="lang">${langs}</select>` : ""}
             <button class="icon-btn" type="button" data-act="new" data-key="new" aria-label="${esc(s.new_chat || "New chat")}" title="${esc(s.new_chat || "New chat")}">${ICON.reset}</button>
             <button class="icon-btn" type="button" data-act="close" data-key="close" aria-label="${esc(s.close)}" title="${esc(s.close)}">${ICON.close}</button>
           </div>
-          <div class="log" role="log" aria-label="${esc(s.title)}" tabindex="0">${this.conversationHtml()}</div>
+          <div class="log" role="region" aria-label="${esc(s.title)}" tabindex="0">${this.conversationHtml()}</div>
           <form class="composer" data-act="submit">
             <label class="sr" for="au-input">${esc(s.placeholder)}</label>
             <textarea id="au-input" data-key="input" rows="1" maxlength="${this.cfg.limits?.max_chars || 1500}" placeholder="${esc(s.placeholder)}"></textarea>
@@ -485,7 +505,7 @@
       const actions = (d.actions || []).map((a) => { const url = safeUrl(a.url); return url ? `<a class="action" href="${esc(url)}" ${url.startsWith("tel:") ? "" : 'target="_blank" rel="noopener noreferrer"'}>${esc(a.label)}</a>` : ""; }).join("");
       const last = idx === this.state.messages.length - 1;
       const ups = last && (d.follow_ups || []).length ? `<p class="chips-label" style="margin-top:10px">${esc(s.follow_ups)}</p><div class="chips">${d.follow_ups.map((q, i) => `<button class="chip" type="button" data-ask="${esc(q)}" data-key="fu${i}">${esc(q)}</button>`).join("")}</div>` : "";
-      return `<div class="msg bot">${markdown(d.answer, src)}${actions ? `<div class="actions">${actions}</div>` : ""}${sources}${ups}${this.feedbackHtml(m)}</div>`;
+      return `<div class="msg bot" lang="${LANG_TAG[d.language] || "en"}">${markdown(d.answer, src)}${actions ? `<div class="actions">${actions}</div>` : ""}${sources}${ups}${this.feedbackHtml(m)}</div>`;
     }
 
     feedbackHtml(m) {
@@ -512,8 +532,7 @@
       return `<div class="bar-wrap">
         <form class="bar" role="search" data-act="submit">
           <label class="sr" for="au-q">${esc(s.placeholder)}</label>
-          <input id="au-q" data-key="input" type="search" maxlength="${this.cfg.limits?.max_chars || 1500}" placeholder="${esc(s.placeholder)}" autocomplete="off"
-                 aria-controls="au-results" aria-expanded="${showing ? "true" : "false"}">
+          <input id="au-q" data-key="input" type="search" maxlength="${this.cfg.limits?.max_chars || 1500}" placeholder="${esc(s.placeholder)}" autocomplete="off">
           <button class="send" type="submit" data-key="send" aria-label="${esc(s.send)}" ${this.busy ? "disabled" : ""}>${ICON.search}</button>
         </form>
         <div class="results" id="au-results" role="region" aria-label="${esc(s.title)}" ${showing ? "" : "hidden"}>
