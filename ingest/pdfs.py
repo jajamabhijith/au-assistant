@@ -23,8 +23,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import quote, urljoin, urlparse, urlunparse
 
-from core.config import ROOT, load_settings
 from core.common.dates import effective_date
+from core.config import ROOT, load_settings
 from ingest.crawl import raw_name, record_pdf_links, text_hash
 from ingest.pdf_text import pdf_to_markdown
 from ingest.pdf_types import decide, language_copies_to_skip, repair_url

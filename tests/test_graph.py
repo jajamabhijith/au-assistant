@@ -2,8 +2,8 @@ from datetime import date
 
 from core.assistant.graph import MAX_ATTEMPTS, build, run
 from core.assistant.pipeline import Assistant
-from core.providers.base import LLMResult
 from core.assistant.routing import Router
+from core.providers.base import LLMResult
 from core.retrieval.search import SearchResult
 
 SRC = [{"id": 1, "url": "https://www.au.bank.in/report-unauthorised-transactions", "title": "Report Unauthorised Transactions",

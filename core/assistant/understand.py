@@ -22,9 +22,9 @@ import re
 import time
 from dataclasses import dataclass, field
 
+from core.answering.prompts import REWRITE_PROMPT, rewrite_user_message
 from core.common.language import conversation_language, reply_instruction
 from core.common.masking import mask_pii
-from core.answering.prompts import REWRITE_PROMPT, rewrite_user_message
 
 MAX_CHARS = 1500            # longer messages are refused (abuse / pasted documents)
 MAX_QUERY_CHARS = 300

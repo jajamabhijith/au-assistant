@@ -1,7 +1,7 @@
 import pytest
 
-from core.providers.base import LLMResult
 from core.assistant.understand import guard, parse_rewrite, understand
+from core.providers.base import LLMResult
 
 
 class FakeLLM:

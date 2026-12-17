@@ -36,8 +36,8 @@ def show(u, a, mid=None):
 
 def chat(settings, session: str | None):
     from core.assistant.conversation import ConversationStore
-    from core.db import apply_schema, connect
     from core.assistant.pipeline import Assistant
+    from core.db import apply_schema, connect
     with connect(settings) as conn:
         apply_schema(conn)                      # adds the new message columns on first use
     store, assistant = ConversationStore(settings), Assistant.create(settings)
