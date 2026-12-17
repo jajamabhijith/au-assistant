@@ -28,6 +28,7 @@ from urllib.parse import urljoin, urlparse
 
 from core.common.dates import effective_date
 from core.config import ROOT, load_settings
+from ingest.compare import EXTRACTOR_VERSION, raw_hash
 from ingest.extract import extract_page
 
 RAW_DIR = ROOT / "data" / "raw"
@@ -129,8 +130,10 @@ def save_result(conn, run_id: int, page_id: int, url: str, got: dict) -> str:
                           (page_id,)).fetchone()
     changed = not latest or latest[0] != p["hash"]
     if changed:
-        conn.execute("INSERT INTO page_versions (page_id, crawl_run_id, fetched_at, content_hash, text_md, raw_path) "
-                     "VALUES (%s, %s, %s, %s, %s, %s)", (page_id, run_id, fetched, p["hash"], p["text_md"], got["raw_path"]))
+        conn.execute("INSERT INTO page_versions (page_id, crawl_run_id, fetched_at, content_hash, text_md, raw_path, "
+                     "raw_hash, extractor) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                     (page_id, run_id, fetched, p["hash"], p["text_md"], got["raw_path"], raw_hash(got["html"]),
+                      f"html {EXTRACTOR_VERSION}"))
     conn.execute(
         """UPDATE pages SET http_status = %s, redirect_to = %s, title = %s, breadcrumb = %s, content_hash = %s,
                effective_date = %s, last_fetched = %s, last_success = %s,

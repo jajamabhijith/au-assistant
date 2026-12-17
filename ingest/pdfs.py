@@ -25,6 +25,7 @@ from urllib.parse import quote, urljoin, urlparse, urlunparse
 
 from core.common.dates import effective_date
 from core.config import ROOT, load_settings
+from ingest.compare import EXTRACTOR_VERSION, raw_hash
 from ingest.crawl import raw_name, record_pdf_links, text_hash
 from ingest.pdf_text import pdf_to_markdown
 from ingest.pdf_types import decide, language_copies_to_skip, repair_url
@@ -118,8 +119,9 @@ def save(conn, run_id, page_id, url, status, body, info_md, fetched) -> str:
         RAW_PDF.mkdir(parents=True, exist_ok=True)
         path = str(RAW_PDF / raw_name(url).replace(".html", ".pdf"))
         Path(path).write_bytes(body)
-        conn.execute("INSERT INTO page_versions (page_id, crawl_run_id, fetched_at, content_hash, text_md, raw_path) "
-                     "VALUES (%s, %s, %s, %s, %s, %s)", (page_id, run_id, fetched, h, md, path))
+        conn.execute("INSERT INTO page_versions (page_id, crawl_run_id, fetched_at, content_hash, text_md, raw_path, "
+                     "raw_hash, extractor) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                     (page_id, run_id, fetched, h, md, path, raw_hash(body), f"pdf {EXTRACTOR_VERSION}"))
     conn.execute("""UPDATE pages SET http_status = %s, content_hash = %s, effective_date = %s, last_fetched = %s,
                         last_success = %s, last_changed = CASE WHEN %s THEN %s ELSE last_changed END, removed_at = NULL,
                         extract_method = %s

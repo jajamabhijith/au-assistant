@@ -248,6 +248,13 @@ def make_admin_router() -> APIRouter:
         _security(request, "prompt_activated", f"version {version} activated")
         return {"active": version}
 
+    # ---------- conflict and stale report ----------
+    @r.get("/report")
+    async def report(request: Request, days: int = 14):
+        """Rate conflicts, older rate tables, recent changes, freshness, suspicious page text (ingest/report.py)."""
+        from ingest.report import build_report
+        return await query(request, lambda c: build_report(c, max(1, min(days, 365))))
+
     # ---------- security ----------
     @r.get("/security")
     async def security(request: Request, kind: str | None = None, severity: str | None = None, limit: int = 200):

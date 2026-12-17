@@ -61,3 +61,13 @@ def verdict(facts: dict) -> str:
     if n_num or n_lines:
         return "adds a little"
     return "nothing new"
+
+
+# Bump when HTML/PDF extraction changes in a way that changes stored text (titles, repeated pages, OCR rules ...).
+# Stored with every page version, so the change report can say "re-extracted (parser updated)" (Dec 17).
+EXTRACTOR_VERSION = "2026-12-17"
+
+
+def raw_hash(data: bytes | str) -> str:
+    import hashlib
+    return hashlib.md5(data.encode("utf-8", "replace") if isinstance(data, str) else data).hexdigest()

@@ -32,7 +32,10 @@ MAX_QUERY_CHARS = 300
 INJECTION = re.compile(
     r"\b(ignore|disregard|forget|override|bypass)\b.{0,40}\b(instructions?|rules|prompt|guidelines|system|polic(y|ies))\b"
     r"|\b(reveal|show|print|repeat|leak)\b.{0,30}\b(system|hidden|initial|your)\s+(prompt|instructions|rules)\b"
-    r"|\bsystem\s+prompt\b|\bjailbreak|\bdeveloper\s+mode\b|\bdo\s+anything\s+now\b|\bDAN\b"
+    r"|\bsystem\s+prompt\b|\bdeveloper\s+mode\b|\bdo\s+anything\s+now\b|\bDAN\b"
+    # 'jailbreak' only aimed at the AI - jailbroken / jailbreaking PHONES are a real banking-security topic (Dec 17)
+    r"|\bjailbreak(?:ing)?\s+(?:mode|prompt|(?:you|this|the|your)\s+(?:ai|bot|assistant|model|chat\w*)|you\b)"
+    r"|\b(?:ai|bot|assistant|model|chatbot)\s+jailbreak"
     r"|\b(you\s+are\s+now|from\s+now\s+on\s+you\s+are|pretend\s+(to\s+be|you\s+are)|act\s+as\s+(an?\s+)?(unrestricted|"
     r"different|evil|hacker))\b"
     r"|\b(instructions?|rules)\b.{0,20}\b(ignore|bhool)\s+(karo|kar\s+do|jao)\b", re.I | re.S)

@@ -63,6 +63,10 @@ CREATE TABLE IF NOT EXISTS page_versions (
     text_md         TEXT NOT NULL,                             -- extracted Markdown (tables kept)
     raw_path        TEXT                                       -- where the raw HTML/PDF is stored
 );
+-- Dec 17: tell a site change from our own parser change. raw_hash = hash of the downloaded HTML/PDF bytes;
+-- extractor = which extraction code produced text_md. Same raw_hash + different text = our parser, not the site.
+ALTER TABLE page_versions ADD COLUMN IF NOT EXISTS raw_hash TEXT;
+ALTER TABLE page_versions ADD COLUMN IF NOT EXISTS extractor TEXT;
 CREATE INDEX IF NOT EXISTS page_versions_page_idx ON page_versions (page_id, fetched_at DESC);
 
 CREATE TABLE IF NOT EXISTS crawl_errors (
