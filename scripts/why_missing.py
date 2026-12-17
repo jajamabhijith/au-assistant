@@ -12,6 +12,7 @@ import argparse
 import sys
 
 from core.config import load_settings
+from core.db import vector_index, vector_index_state, version_filter
 from core.retrieval.search import CANDIDATES, Searcher, keyword_plan, query_words
 
 
@@ -42,15 +43,15 @@ def main(argv=None):
 
         # exact top 40 (no index: a plain sort over every row)
         conn.execute("SET enable_indexscan = off")
-        exact = conn.execute("""SELECT id FROM chunks WHERE index_version = %s
-                                ORDER BY embedding <=> %s::vector LIMIT %s""", (vid, lit, CANDIDATES)).fetchall()
+        exact = conn.execute(f"""SELECT id FROM chunks WHERE {version_filter(vid)}
+                                ORDER BY embedding <=> %s::vector LIMIT %s""", (lit, CANDIDATES)).fetchall()
         conn.execute("RESET enable_indexscan")
         exact_ids = [r[0] for r in exact]
 
         # approximate top 40, exactly as the search does it
         s._search_settings(conn)
-        hnsw = conn.execute("""SELECT id FROM chunks WHERE index_version = %s
-                               ORDER BY embedding <=> %s::vector LIMIT %s""", (vid, lit, CANDIDATES)).fetchall()
+        hnsw = conn.execute(f"""SELECT id FROM chunks WHERE {version_filter(vid)}
+                               ORDER BY embedding <=> %s::vector LIMIT %s""", (lit, CANDIDATES)).fetchall()
         hnsw_ids = [r[0] for r in hnsw]
 
         # keyword: the ranking query (all words) and the plan's first step
@@ -58,6 +59,7 @@ def main(argv=None):
         plan = keyword_plan(words, s.word_shares(conn, vid, words)) if words else []
 
         print(f"Index version {vid} | {total} chunks | words: {words} | keyword plan: {plan}")
+        print(f"Vector index {vector_index(vid)}: {vector_index_state(conn, vid)}")
         print(f"Exact top-40 vs HNSW top-40 overlap: {len(set(exact_ids) & set(hnsw_ids))}/40")
         last = conn.execute("SELECT 1 - (embedding <=> %s::vector) FROM chunks WHERE id = %s",
                             (lit, exact_ids[-1])).fetchone()[0]

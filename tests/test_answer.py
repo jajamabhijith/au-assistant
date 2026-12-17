@@ -157,3 +157,11 @@ def test_dash_joined_citations():
     assert normalise_citations("7.10% 【S1‑S4‑S3】") == "7.10% [S1][S4][S3]"
     assert normalise_citations("rates [S1-S2] and [S3 and S5]") == "rates [S1][S2] and [S3][S5]"
     assert normalise_citations("7.60% 【S1†L7-L9】") == "7.60% [S1]"
+
+
+def test_scrub_removes_page_artefacts_and_internal_labels():
+    from core.answering.answer import scrub
+    out = scrub("Email: [email protected]\nTDS is 10% as per the table in S8.\nSee [1] and S3.")
+    assert "protected" not in out and "S8" not in out and "S3" not in out and "[1]" in out
+    assert "the email address on the linked page" in out
+    assert scrub("AU 0101 app, Form 15G, MS-1 code, S10 plan") == "AU 0101 app, Form 15G, MS-1 code, S10 plan"

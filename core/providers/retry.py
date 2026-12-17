@@ -4,7 +4,7 @@ import logging
 import time
 
 from core.providers.base import ProviderError, QuotaExhausted
-from core.providers.keypool import KeyPool, NoKeyAvailable, is_daily_limit, is_rate_limit
+from core.providers.keypool import KeyPool, NoKeyAvailable, is_daily_limit, is_rate_limit, retry_after_s
 
 log = logging.getLogger(__name__)
 TRANSIENT = ("timeout", "timed out", "connection", "connect", "temporar", "reset", "getaddrinfo", "network",
@@ -35,8 +35,10 @@ def call_with_keys(pool: KeyPool, fn, what: str, tries: int = 6, max_wait_s: flo
             msg, last = str(e), e
             if is_rate_limit(msg, getattr(e, "status_code", None)):
                 daily = is_daily_limit(msg)
-                pool.report_rate_limited(key, daily=daily)
-                log.warning("%s: key …%s %s", what, key[-4:], "hit the DAILY limit" if daily else "rate-limited")
+                wait = retry_after_s(msg)
+                pool.report_rate_limited(key, daily=daily, retry_after=wait)
+                log.warning("%s: key …%s %s%s", what, key[-4:], "hit the DAILY limit" if daily else "rate-limited",
+                            f" (free again in {wait:.0f}s)" if wait is not None else "")
                 continue
             if is_transient(msg):
                 wait = min(5 * (attempt + 1), 30)

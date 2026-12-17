@@ -167,3 +167,11 @@ def test_weak_tables_are_ignored():
 
     res = Searcher(settings=None, embedder=FakeEmbedder(), connect=connect).search("Altura vs Vetta fees")
     assert all(x["table_rank"] is None for x in res.sources)
+
+
+def test_vector_query_names_the_version_literally():
+    from core.db import vector_index, version_filter
+    assert version_filter(9) == "index_version = 9" and vector_index(9) == "chunks_embedding_v9"
+    import pytest
+    with pytest.raises(ValueError):
+        version_filter("9; DROP TABLE chunks")                      # int only - nothing else reaches the SQL

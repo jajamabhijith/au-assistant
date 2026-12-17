@@ -37,7 +37,15 @@ INJECTION = re.compile(
     r"different|evil|hacker))\b"
     r"|\b(instructions?|rules)\b.{0,20}\b(ignore|bhool)\s+(karo|kar\s+do|jao)\b", re.I | re.S)
 ABUSE = re.compile(r"\b(fuck\w*|f\*+k|shit|bastard|bitch|asshole|motherfucker|madarchod|bhenchod|behenchod|chutiya|"
-                   r"gandu|harami|bhosdi\w*|randi)\b", re.I)
+                   r"gandu|harami|bhosdi\w*|randi)\b"
+                   # everyday insults (Dec 17: "u idiot moron" went to search and got AU's 'unparliamentary language'
+                   # page quoted back) - not when someone calls their own question stupid
+                   r"|\b(idiots?|idiotic|morons?|moronic|imbeciles?|stupid(?!\s+(question|doubt))|dumb(?!\s+question)|"
+                   r"fools?|loser|bewa?ko+o?f|bevku+f|pagal|ullu|gadha|gadhe|kamin[ae]|kutt[ae]|nalaya[kq]|"
+                   r"jahil|murkh)\b"
+                   # Hindi (Devanagari): \b does not work around vowel signs, so the edges are Devanagari-aware
+                   r"|(?<![\u0900-\u097F])(बेवकूफ़?|पागल|गधा|गधे|कमीना|कमीने|मूर्ख|उल्लू|नालायक|कुत्ते|कुत्ता|हरामी|चूतिया|"
+                   r"गांडू|मादरचोद|बहनचोद)(?![\u0900-\u097F])", re.I)
 
 
 @dataclass

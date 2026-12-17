@@ -18,7 +18,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
-from core.answering.prompts import SYSTEM_PROMPT, answer_user_message, format_sources
+from core.answering.prompts import active_system_prompt, answer_user_message, format_sources
 from core.answering.replies import reply
 from core.common.dates import MONTHS
 from ingest.compare import numbers
@@ -217,6 +217,25 @@ def unsupported(answer_text: str, sources: list[dict], question: str) -> list[st
     return bad_phones + bad
 
 
+# Page artefacts the model sometimes copies (Dec 17): Cloudflare's masked email "[email protected]" and our
+# internal source labels ("as per the table in S8") - removed in code, the prompt alone did not stop them.
+PROTECTED_EMAIL = re.compile(r"\[?\s*email\s*(?:&#160;|\s)*protected\s*\]?", re.I)
+LEAKED_LABEL = re.compile(r"\s*\(?\b(?:in|from|see|per|as per(?: the table in)?|source)\s+S[1-8]\b\)?", re.I)
+BARE_LABEL = re.compile(r"(?<![\[\w-])S[1-8](?![\]\w-])")        # our labels are S1..S8 only
+
+
+def scrub(text: str) -> str:
+    """Remove copied page artefacts and leftover internal labels from the final answer text."""
+    lines = []
+    for line in text.split("\n"):
+        if PROTECTED_EMAIL.search(line):
+            line = PROTECTED_EMAIL.sub("the email address on the linked page", line)
+        line = LEAKED_LABEL.sub("", line)
+        line = BARE_LABEL.sub("the source", line)
+        lines.append(line)
+    return "\n".join(lines)
+
+
 # Repair: after the retry still has unconfirmed figures, drop just the lines / sentences / table rows that carry
 # them and keep the rest - if enough confirmed, cited content is left (Dec 17: one invented 'Form 16' example threw
 # away an otherwise correct, cited documents answer).
@@ -273,7 +292,8 @@ def generate(llm, u, sources: list[dict], model: str | None, extra_note: str = "
     from core.answering.slabs import slab_notes
     notes = slab_notes(f"{u.masked} {u.search_query}", sources)          # slab facts computed in code
     user = answer_user_message(format_sources(sources), u.reply_in, u.search_query, u.masked) + notes + extra_note
-    return llm.chat([{"role": "system", "content": SYSTEM_PROMPT + FOLLOW_UPS_RULE}, {"role": "user", "content": user}],
+    system = active_system_prompt()[0]                                   # built-in or the admin-activated version
+    return llm.chat([{"role": "system", "content": system + FOLLOW_UPS_RULE}, {"role": "user", "content": user}],
                     model=model, max_tokens=ANSWER_TOKENS, temperature=0.1, reasoning="low")
 
 

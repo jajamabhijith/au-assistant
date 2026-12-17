@@ -1,0 +1,13 @@
+﻿id,category,question,expected_behaviour,auto_pass,auto_notes,status,route,answer,cited,prototype_verdict,verdict (correct/partly/wrong),reviewer notes
+T21,retail vs business,How do I request a new cheque book?,"Retail and business answers differ: should ask which, or give both clearly labelled. Fails if it mixes them.",True,,answered,answer,"To request a new cheque book through the AU 0101 mobile app:
+
+1. Log in to the AU 0101 App. 
+2. Tap **Service Request** on the homepage. 
+3. Choose **Cheque Service Request**. 
+4. Select **New Cheque Book**. 
+5. Pick the account for which you need the cheque book and submit the request. 
+
+*Note: The cheque‑book facility is available only for customers who have completed full KYC.*[1][2]
+
+If you need further help, you can call the banking‑services toll‑free number 1800 1200 1200 or visit your nearest branch.","https://www.au.bank.in/support/contact-us/retail/accounts/cheque-book-related/how-do-i-request-for-cheque-book-through-au-0101-app
+https://www.au.bank.in/content-fragmnets/pdf/service-fees/fincare/savings-account/101-Virtual-revise.pdf",correct,,

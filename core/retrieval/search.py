@@ -22,6 +22,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 
 from core.common.text import STOP, tokens
+from core.db import version_filter
 from core.retrieval import ranking
 
 CANDIDATES = 40          # from each of the two searches
@@ -219,9 +220,9 @@ class Searcher:
                 return SearchResult(question, None, [], timings)
             self._search_settings(conn)
             t1 = time.monotonic()
-            meaning = conn.execute("""SELECT id, 1 - (embedding <=> %s::vector) FROM chunks WHERE index_version = %s
-                                      ORDER BY embedding <=> %s::vector LIMIT %s""",
-                                   (lit, vid, lit, CANDIDATES)).fetchall()
+            meaning = conn.execute(f"""SELECT id, 1 - (embedding <=> %s::vector) FROM chunks WHERE {version_filter(vid)}
+                                       ORDER BY embedding <=> %s::vector LIMIT %s""",      # literal: uses v<N>'s index
+                                   (lit, lit, CANDIDATES)).fetchall()
             timings["meaning"] = round((time.monotonic() - t1) * 1000)
             t2 = time.monotonic()
             word_ids, keyword_used = self.keyword_search(conn, vid, question)

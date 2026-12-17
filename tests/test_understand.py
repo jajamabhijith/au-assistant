@@ -53,3 +53,16 @@ def test_rewrite_cannot_reintroduce_personal_data():
 
 def test_parse_rewrite_tolerates_text_around_json():
     assert parse_rewrite('Here: {"search_query": "FD rates", "rewritten": false} ok')["search_query"] == "FD rates"
+
+
+
+@pytest.mark.parametrize("text", ["u idiot moron", "you stupid bot", "tum pagal ho kya", "bewakoof bot",
+                                  "तुम बेवकूफ हो", "कितना पागल है ये", "useless fool"])
+def test_everyday_insults_are_abuse(text):
+    assert guard(text) == "abuse"
+
+
+@pytest.mark.parametrize("text", ["sorry if this is a stupid question, what is NEFT?", "is FD foolproof?",
+                                  "pagalkhana", "Dumbbell EMI offer?", "पालना योजना"])
+def test_not_insults(text):
+    assert guard(text) is None

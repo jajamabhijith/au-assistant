@@ -12,6 +12,8 @@ POST /v1/feedback        helpful yes/no + optional comment for an answer
 GET  /v1/config          widget settings: interface text, suggested questions, guided journeys (per language)
 GET  /widget/...         the embeddable widget (au-assistant.js)
 GET  /demo/              a demo host page with the widget embedded
+GET  /admin               the admin console page (its data needs the X-Admin-Key)
+/admin/...                admin console API (X-Admin-Key header) - see api/admin.py
 GET  /health             the process is up
 GET  /ready              database reachable, an index version active, model keys configured
 
@@ -23,6 +25,7 @@ contain the message text, no stack traces to callers.
 import asyncio
 import json
 import mimetypes
+import os
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -31,11 +34,13 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from api.support import cache_key, log_event, make_cache_and_limiter, setup_logging
+from api.admin import make_admin_router, make_runner, prompt_loader
+from api.security import SecurityMonitor, events_for_answer
+from api.support import cache_key, code_version, log_event, make_cache_and_limiter, setup_logging
 from api.widget_config import widget_config
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -97,12 +102,13 @@ class FeedbackRequest(BaseModel):
 
 
 # ---------------- the app ----------------
-def create_app(settings=None, assistant=None, store=None, cache=None, limiter=None) -> FastAPI:
+def create_app(settings=None, assistant=None, store=None, cache=None, limiter=None, db_connect=None,
+               jobs=None) -> FastAPI:
     """Dependencies can be passed in (tests); otherwise they are built from the settings at start-up."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        nonlocal settings, assistant, store, cache, limiter
+        nonlocal settings, assistant, store, cache, limiter, db_connect, jobs
         if settings is None:
             from core.config import load_settings
             settings = load_settings()
@@ -121,6 +127,21 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
             cache, limiter = cache or c, limiter or lim
         app.state.settings, app.state.assistant, app.state.store = settings, assistant, store
         app.state.cache, app.state.limiter = cache, limiter
+        if db_connect is None and getattr(settings, "database_url", None):
+            from core.db import connect as _connect
+            db_connect = lambda: _connect(settings)                     # noqa: E731
+        app.state.db_connect = db_connect
+        if db_connect is not None and getattr(settings, "database_url", None):
+            from core.answering.prompts import set_prompt_loader
+            set_prompt_loader(prompt_loader(db_connect))                # admin-activated prompt versions
+
+        def job_done(job):                                              # a new index may be active: re-check now
+            searcher = getattr(app.state.assistant, "searcher", None)
+            if searcher is not None and hasattr(searcher, "_version"):
+                searcher._version = (0.0, None)
+            log_event(app.state.log, "admin_job_done", job=job.id, preset=job.preset, status=job.status)
+        app.state.jobs = jobs or make_runner(settings, on_finish=job_done)
+        app.state.security = SecurityMonitor(db_connect, os.environ.get("SECURITY_WEBHOOK_URL") or None, app.state.log)
         log_event(app.state.log, "startup", env=settings.env, redis=bool(settings.redis_url))
         yield
 
@@ -160,6 +181,7 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
     def check_rate(request: Request) -> None:
         ok, wait = request.app.state.limiter.allow(client_id(request))
         if not ok:
+            request.app.state.security.record("rate_limit", client_id(request), detail=f"wait {wait}s")
             raise HTTPException(429, detail=f"Too many questions - please wait {wait} seconds.",
                                 headers={"Retry-After": str(wait)})
 
@@ -178,7 +200,8 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
         if u0.guard:
             return None, None
         version = app.state.assistant.searcher.current_version()
-        key = cache_key(version, u0.language, u0.masked)
+        from core.answering.prompts import active_system_prompt
+        key = cache_key(version, u0.language, u0.masked, code=f"{code_version()}:{active_system_prompt()[1]}")
         return app.state.cache.get(key), key
 
     def payload(sid: str, mid, u, a, cached: bool, ms: int) -> dict:
@@ -186,8 +209,10 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
                             language=u.language, sources=a.sources, follow_ups=a.follow_ups, actions=a.actions,
                             index_version=a.index_version, cached=cached, latency_ms=ms).model_dump()
 
-    def save_and_cache(sid, u, a, key, ms) -> int | None:
+    def save_and_cache(sid, u, a, key, ms, client="unknown") -> int | None:
         mid = app.state.store.save_turn(sid, u, a, ms)
+        for kind, detail in events_for_answer(u, a):                    # attacks and risky data -> admin
+            app.state.security.record(kind, client, sid, detail, u.masked)
         if key and a.status in CACHEABLE:
             app.state.cache.set(key, {"answer": a.__dict__, "u": {"language": u.language, "masked": u.masked}})
         log_event(app.state.log, "answer", session=sid, message_id=mid, status=a.status, route=a.route,
@@ -229,7 +254,7 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
         except TimeoutError:
             u, a = timeout_answer(req.message)
         ms = round((time.monotonic() - t0) * 1000)
-        mid = await asyncio.to_thread(save_and_cache, sid, u, a, key, ms)
+        mid = await asyncio.to_thread(save_and_cache, sid, u, a, key, ms, client_id(request))
         return payload(sid, mid, u, a, False, ms)
 
     @app.post("/v1/chat/stream", tags=["chat"],
@@ -280,7 +305,7 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
                     a.notes = [f"error: {value}"]
                     break
             ms = round((time.monotonic() - t0) * 1000)
-            mid = await asyncio.to_thread(save_and_cache, sid, u, a, key, ms)
+            mid = await asyncio.to_thread(save_and_cache, sid, u, a, key, ms, client_id(request))
             yield sse("answer", payload(sid, mid, u, a, False, ms))
             yield sse("done", {})
             if not task.done():
@@ -291,7 +316,8 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
 
     @app.post("/v1/feedback", tags=["feedback"])
     async def feedback(req: FeedbackRequest, request: Request):
-        """Thumbs up / down on an answer, with an optional comment (personal data is masked before saving)."""
+        """Thumbs up / down on an answer, with an optional comment (personal data is masked before saving).
+        One record per answer: sending again (changed vote, or the comment after the vote) updates it."""
         check_rate(request)
         from core.common.masking import mask_pii
 
@@ -301,8 +327,15 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
                 row = conn.execute("SELECT 1 FROM messages WHERE id = %s AND role = 'assistant'", (req.message_id,)).fetchone()
                 if not row:
                     return False
-                conn.execute("INSERT INTO feedback (message_id, helpful, comment_masked) VALUES (%s, %s, %s)",
-                             (req.message_id, req.helpful, mask_pii(req.comment)[0] if req.comment else None))
+                comment = mask_pii(req.comment)[0] if req.comment else None
+                # one record per answer: a changed vote or a later comment updates it (a comment is kept unless
+                # a new one is given)
+                done = conn.execute("UPDATE feedback SET helpful = %s, comment_masked = coalesce(%s, comment_masked), "
+                                    "at = now() WHERE message_id = %s RETURNING id",
+                                    (req.helpful, comment, req.message_id)).fetchone()
+                if not done:
+                    conn.execute("INSERT INTO feedback (message_id, helpful, comment_masked) VALUES (%s, %s, %s)",
+                                 (req.message_id, req.helpful, comment))
                 conn.commit()
                 return True
         if not await asyncio.to_thread(save):
@@ -341,8 +374,24 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
         return JSONResponse({"error": exc.detail, "request_id": getattr(request.state, "rid", None)},
                             exc.status_code, headers=exc.headers)
 
+    app.state.client_id = client_id
+    app.include_router(make_admin_router())
+
+    # admin console page: no data in it (everything comes from /admin/* with the key); strict headers
+    ADMIN_HEADERS = {"Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+                                                "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+                     "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
+
+    @app.get("/admin", include_in_schema=False)
+    @app.get("/admin/", include_in_schema=False)
+    async def admin_page():
+        page = ROOT / "admin" / "index.html"
+        if not page.is_file():
+            raise HTTPException(404, detail="Admin console not installed")
+        return FileResponse(page, media_type="text/html", headers=ADMIN_HEADERS)
+
     # static files: the widget script and a demo host page (in production a CDN can serve widget/ instead)
-    for path, folder, html in (("/widget", "widget", False), ("/demo", "demo", True)):
+    for path, folder, html in (("/widget", "widget", False), ("/demo", "demo", True), ("/admin-assets", "admin", False)):
         if (ROOT / folder).is_dir():
             app.mount(path, StaticFiles(directory=ROOT / folder, html=html), name=folder)
 

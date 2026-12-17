@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Assistant admin console</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/admin-assets/admin.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <!-- sign in: the key stays in this tab's memory only -->
+  <section id="login" class="login" aria-labelledby="login-title">
+    <h1 id="login-title">Assistant admin console</h1>
+    <form id="login-form" autocomplete="off">
+      <label for="key">Admin key</label>
+      <input id="key" type="password" autocomplete="off" spellcheck="false" required>
+      <button type="submit">Open console</button>
+      <p class="hint">The key is kept only in this tab's memory: not saved, not in cookies. It is cleared when you
+        close or reload the tab, and after 15 minutes without activity.</p>
+      <p id="login-error" class="error" role="alert" hidden></p>
+    </form>
+  </section>
+
+  <div id="app" hidden>
+    <header class="top">
+      <strong>Assistant admin</strong>
+      <nav aria-label="Sections">
+        <button type="button" data-tab="overview" aria-current="page">Overview</button>
+        <button type="button" data-tab="refresh">Refresh</button>
+        <button type="button" data-tab="failures">Crawl failures</button>
+        <button type="button" data-tab="security">Security</button>
+        <button type="button" data-tab="report">Conflicts &amp; stale</button>
+        <button type="button" data-tab="prompt">Prompt versions</button>
+        <button type="button" data-tab="feedback">Feedback</button>
+      </nav>
+      <button type="button" id="lock" class="secondary">Lock</button>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <p id="status-line" class="status-line" role="status" aria-live="polite"></p>
+
+      <section data-panel="overview" aria-labelledby="h-overview">
+        <h2 id="h-overview">Overview</h2>
+        <div id="cards" class="cards"></div>
+        <h3>Index versions</h3>
+        <div id="versions"></div>
+        <h3>Recent crawl runs</h3>
+        <div id="runs"></div>
+        <h3>Model keys</h3>
+        <div id="keys"></div>
+      </section>
+
+      <section data-panel="refresh" aria-labelledby="h-refresh" hidden>
+        <h2 id="h-refresh">Refresh the index</h2>
+        <p>Each step runs the same <code>python -m ingest.…</code> command as a manual run. A failed step stops the job
+          and the active index keeps serving; a new index goes live only after its checks pass.</p>
+        <form id="refresh-form" class="row">
+          <label for="preset">Job</label>
+          <select id="preset"></select>
+          <label for="url" id="url-label" hidden>Page or PDF address</label>
+          <input id="url" type="url" placeholder="https://www.au.bank.in/…" hidden>
+          <button type="submit" id="start">Start</button>
+          <button type="button" id="cancel" class="secondary" hidden>Cancel job</button>
+        </form>
+        <p id="preset-help" class="hint"></p>
+        <div id="job"></div>
+        <pre id="log" class="log" tabindex="0" aria-label="Job log" hidden></pre>
+        <h3>Recent jobs</h3>
+        <div id="jobs"></div>
+      </section>
+
+      <section data-panel="failures" aria-labelledby="h-failures" hidden>
+        <h2 id="h-failures">Crawl failures</h2>
+        <div id="failures"></div>
+      </section>
+
+      <section data-panel="security" aria-labelledby="h-security" hidden>
+        <h2 id="h-security">Security events</h2>
+        <p class="hint">Blocked prompt injections, abuse, rate limits, wrong admin keys and risky personal data typed by
+          users. Clients are hashed (no IP addresses); text is shown only masked. "high" = repeated from one client
+          within 10 minutes.</p>
+        <div class="row">
+          <label for="sec-kind">Type</label>
+          <select id="sec-kind">
+            <option value="">All</option><option value="injection">Injection</option><option value="abuse">Abuse</option>
+            <option value="admin_denied">Wrong admin key</option><option value="rate_limit">Rate limit</option>
+            <option value="pii_shared">Personal data typed</option>
+          </select>
+          <label for="sec-sev">Severity</label>
+          <select id="sec-sev"><option value="">All</option><option value="high">High</option>
+            <option value="medium">Medium</option><option value="low">Low</option></select>
+        </div>
+        <div id="security"></div>
+      </section>
+
+      <section data-panel="report" aria-labelledby="h-report" hidden>
+        <h2 id="h-report">Conflicts and stale content</h2>
+        <div id="report"></div>
+      </section>
+
+      <section data-panel="prompt" aria-labelledby="h-prompt" hidden>
+        <h2 id="h-prompt">Prompt versions</h2>
+        <p>Save a new version, switch between versions, or go back to <strong>code</strong> (the built-in prompt).
+          Every API instance uses the active version within 30 seconds.</p>
+        <div id="prompt-versions"></div>
+        <h3>New version</h3>
+        <form id="prompt-form">
+          <label for="prompt-text">Prompt text (starts from the active version)</label>
+          <textarea id="prompt-text" rows="18" spellcheck="false"></textarea>
+          <label for="prompt-note">What changed (note)</label>
+          <input id="prompt-note" type="text" maxlength="300">
+          <label class="check"><input id="prompt-activate" type="checkbox"> Activate now</label>
+          <button type="submit">Save version</button>
+        </form>
+      </section>
+
+      <section data-panel="feedback" aria-labelledby="h-feedback" hidden>
+        <h2 id="h-feedback">Feedback</h2>
+        <div class="row">
+          <label for="fb-filter">Show</label>
+          <select id="fb-filter">
+            <option value="false">Not helpful</option>
+            <option value="true">Helpful</option>
+            <option value="">All</option>
+          </select>
+        </div>
+        <div id="feedback"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/admin-assets/admin.js" defer></script>
+</body>
+</html>

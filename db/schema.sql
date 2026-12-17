@@ -105,7 +105,9 @@ CREATE TABLE IF NOT EXISTS chunks (
 );
 CREATE INDEX IF NOT EXISTS chunks_version_idx ON chunks (index_version);
 CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING GIN (tsv);
-CREATE INDEX IF NOT EXISTS chunks_embedding_idx ON chunks USING hnsw (embedding vector_cosine_ops);
+-- Vector search: one HNSW index PER index version (chunks_embedding_v<N>, partial: WHERE index_version = N), built
+-- by ingest.activate and dropped with its version (core/db.py). The old shared index mixed versions (Dec 17).
+DROP INDEX IF EXISTS chunks_embedding_idx;
 
 -- Embeddings are reused when the same text was embedded before with the same model (saves quota).
 CREATE TABLE IF NOT EXISTS embed_cache (
@@ -167,3 +169,17 @@ CREATE TABLE IF NOT EXISTS config_versions (
     created_by      TEXT,
     UNIQUE (name, version)
 );
+
+-- Security events (Day 4): blocked injections, abuse, rate limits, wrong admin keys, risky personal data typed.
+-- Client = salted hash (never the IP); text only masked and cut to 200 characters (api/security.py).
+CREATE TABLE IF NOT EXISTS security_events (
+    id              BIGSERIAL PRIMARY KEY,
+    at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+    kind            TEXT NOT NULL,                             -- injection | abuse | rate_limit | admin_denied | pii_shared
+    severity        TEXT NOT NULL,                             -- low | medium | high (high = repeated)
+    client_hash     TEXT,
+    session_prefix  TEXT,
+    detail          TEXT,
+    text_masked     TEXT
+);
+CREATE INDEX IF NOT EXISTS security_events_at_idx ON security_events (at DESC);

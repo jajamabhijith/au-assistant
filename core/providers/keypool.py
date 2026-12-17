@@ -2,17 +2,32 @@
 A pool of API keys for one provider.
 
 - Picks keys in turn, skipping any that are cooling down.
-- Per-minute limit (HTTP 429)  -> that key rests for `cooldown_s`, the call moves to the next key.
-- Daily limit                  -> that key is parked until `daily_reset_s` has passed.
+- Per-minute limit (HTTP 429)  -> that key rests for the time the provider says ("Please try again in 7.66s"),
+                                  or `cooldown_s` if it doesn't say; the call moves to the next key.
+- Daily limit                  -> that key is parked for the time the provider says, or `daily_reset_s`.
+  Dec 17: a fixed 65 s rest left all keys idle while their limits had already refilled, and 10 answers in a row
+  failed with 'can't answer right now'.
 - When every key is resting, `acquire()` raises NoKeyAvailable with the time until the first one is free,
   so the caller can wait or fail gracefully instead of hammering the API.
 
 Keys are never logged: only a short fingerprint (last 4 characters) appears in messages.
 """
 
+import re
 import threading
 import time
 from dataclasses import dataclass
+
+RETRY_IN = re.compile(r"(?:try again|retry) in\s+(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:([\d.]+)s)?", re.I)
+
+
+def retry_after_s(message: str) -> float | None:
+    """'Please try again in 7.66s' -> 7.66; '... in 1m3.5s' -> 63.5; '... in 2h5m' -> 7500; none -> None."""
+    m = RETRY_IN.search(message or "")
+    if not m or not any(m.groups()):
+        return None
+    h, mins, secs = (float(x) if x else 0.0 for x in m.groups())
+    return h * 3600 + mins * 60 + secs
 
 
 class NoKeyAvailable(RuntimeError):
@@ -61,13 +76,15 @@ class KeyPool:
             wait = min(k.resting_until for k in self._keys) - now
             raise NoKeyAvailable(self.provider, wait, all(k.daily for k in self._keys))
 
-    def report_rate_limited(self, key: str, daily: bool = False) -> None:
+    def report_rate_limited(self, key: str, daily: bool = False, retry_after: float | None = None) -> None:
+        """retry_after: seconds the provider asked us to wait (preferred over the fixed defaults)."""
+        rest = (retry_after + 1.0) if retry_after is not None else (self.daily_reset_s if daily else self.cooldown_s)
         with self._lock:
             for k in self._keys:
                 if k.value == key:
                     k.errors += 1
                     k.daily = daily
-                    k.resting_until = self._clock() + (self.daily_reset_s if daily else self.cooldown_s)
+                    k.resting_until = self._clock() + rest
 
     def status(self) -> list[dict]:
         """For the admin console: which keys are usable, without revealing them."""

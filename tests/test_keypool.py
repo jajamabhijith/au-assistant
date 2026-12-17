@@ -58,3 +58,28 @@ def test_limit_detection():
     assert is_rate_limit("Error code: 429 - Rate limit reached")
     assert is_rate_limit("RESOURCE_EXHAUSTED")
     assert not is_rate_limit("Error code: 400 - Failed to generate JSON")
+
+
+def test_retry_after_parsing():
+    from core.providers.keypool import retry_after_s
+    assert retry_after_s("Rate limit reached ... Please try again in 7.66s. Need more tokens?") == 7.66
+    assert retry_after_s("Please try again in 1m3.5s") == 63.5
+    assert retry_after_s("Please try again in 2h5m") == 7500
+    assert retry_after_s("Error code: 429 - too many requests") is None
+
+
+def test_key_rests_only_as_long_as_the_provider_says():
+    from core.providers.keypool import KeyPool
+    now = [100.0]
+    pool = KeyPool("groq", ["key-aaaa"], clock=lambda: now[0])
+    k = pool.acquire()
+    pool.report_rate_limited(k, retry_after=7.66)
+    now[0] += 9                                     # 7.66 s + 1 s margin has passed
+    assert pool.acquire() == "key-aaaa"
+    pool.report_rate_limited(k)                    # provider gave no time: the fixed default
+    now[0] += 9
+    import pytest
+
+    from core.providers.keypool import NoKeyAvailable
+    with pytest.raises(NoKeyAvailable):
+        pool.acquire()

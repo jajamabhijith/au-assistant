@@ -59,12 +59,33 @@ def fetch_live(settings) -> list[dict]:
                 continue
             seen.add(url)
             r = client.get(url)
+            if r.status_code in (401, 403, 429):
+                record_failure(settings, url, r.status_code)
+                sys.exit(f"{url} answered {r.status_code} ({'rate limit' if r.status_code == 429 else 'refused'}): the site "
+                         "blocks automated requests from this network. We do not work around that. Use saved sitemaps "
+                         "(--from-dir, or REFRESH_DISCOVER_ARGS for the admin refresh), or ask the bank to allow-list the "
+                         "crawler (its User-Agent and IP) for production.")
             r.raise_for_status()
             urls, children = parse_sitemap(r.content, url.rsplit("/", 1)[-1])
             rows += urls
             todo += children
             print(f"  {url}: {len(urls)} URLs" + (f", {len(children)} child sitemaps" if children else ""))
     return rows
+
+
+def record_failure(settings, url: str, status: int) -> None:
+    """A failed sitemap read shows up in the admin console (crawl runs + failures), not only in a log."""
+    try:
+        from core.db import connect
+        with connect(settings) as conn:
+            run_id = conn.execute("INSERT INTO crawl_runs (kind, status, finished_at, urls_failed, notes) "
+                                  "VALUES ('discover', 'failed', now(), 1, %s) RETURNING id",
+                                  (f"sitemap refused (HTTP {status})",)).fetchone()[0]
+            conn.execute("INSERT INTO crawl_errors (crawl_run_id, url, error, http_status) VALUES (%s, %s, %s, %s)",
+                         (run_id, url, "sitemap refused - site blocks automated requests", status))
+            conn.commit()
+    except Exception as e:                       # the database being down must not hide the real error
+        print(f"  (could not record the failure: {type(e).__name__})")
 
 
 def read_dir(folder: Path) -> list[dict]:

@@ -407,7 +407,7 @@
       } catch { /* feedback is best effort */ }
       const st = this.state;
       const m = st.messages.find((x) => x.data && x.data.message_id === messageId);
-      if (m) { m.feedback = { helpful, sent: comment !== null }; this.state = st; }
+      if (m) { m.feedback = { helpful, sent: comment !== null }; this.state = st; }   // null = vote only, comment box stays
       this.dispatchEvent(new CustomEvent("au-feedback", { bubbles: true, composed: true, detail: { message_id: messageId, helpful } }));
       instances.forEach((w) => w.render());
     }
@@ -517,11 +517,13 @@
       const fb = m.feedback;
       if (fb && fb.sent) return `<div class="feedback" role="status">${esc(s.thanks)}</div>`;
       const yes = fb && fb.helpful === true, no = fb && fb.helpful === false;
+      const voted = yes || no;
+      const ph = yes ? (s.comment_placeholder_yes || s.comment_placeholder) : s.comment_placeholder;
       return `<div class="feedback"><span>${esc(s.helpful)}</span>
         <button type="button" data-fb="1" data-mid="${id}" data-key="fby${id}" aria-pressed="${yes}">👍 ${esc(s.yes)}</button>
         <button type="button" data-fb="0" data-mid="${id}" data-key="fbn${id}" aria-pressed="${no}">👎 ${esc(s.no)}</button>
-        ${no ? `<form data-act="fb-comment" data-mid="${id}"><label class="sr" for="fbc${id}">${esc(s.comment_placeholder)}</label>
-          <textarea id="fbc${id}" data-key="fbc${id}" maxlength="500" placeholder="${esc(s.comment_placeholder)}"></textarea>
+        ${voted ? `<form data-act="fb-comment" data-mid="${id}" data-helpful="${yes ? 1 : 0}"><label class="sr" for="fbc${id}">${esc(ph)}</label>
+          <textarea id="fbc${id}" data-key="fbc${id}" maxlength="500" placeholder="${esc(ph)}"></textarea>
           <button type="submit" data-key="fbs${id}">${esc(s.submit)}</button></form>` : ""}</div>`;
     }
 
@@ -569,7 +571,7 @@
           el.addEventListener("submit", (e) => {
             e.preventDefault();
             if (act === "submit") { const inp = el.querySelector("textarea, input"); const v = inp.value; inp.value = ""; this.ask(v); }
-            if (act === "fb-comment") this.sendFeedback(Number(el.dataset.mid), false, el.querySelector("textarea").value.trim());
+            if (act === "fb-comment") this.sendFeedback(Number(el.dataset.mid), el.dataset.helpful === "1", el.querySelector("textarea").value.trim());
           });
           return;
         }
@@ -592,15 +594,14 @@
         else this.ask(fill(j.def.ask, j.values));
       }));
       r.querySelectorAll("[data-fb]").forEach((el) => el.addEventListener("click", () => {
+        // record the vote now (one record per answer - a new vote replaces it), then offer an optional comment
         const mid = Number(el.dataset.mid);
-        if (el.dataset.fb === "1") this.sendFeedback(mid, true, "");
-        else {                                    // 'no': record it now, then offer an optional comment
-          const st = this.state;
-          const m = st.messages.find((x) => x.data && x.data.message_id === mid);
-          if (m) { m.feedback = { helpful: false, sent: false }; this.state = st; }
-          this.sendFeedback(mid, false, null);
-          this.focusFirst(`#fbc${mid}`);
-        }
+        const helpful = el.dataset.fb === "1";
+        const st = this.state;
+        const m = st.messages.find((x) => x.data && x.data.message_id === mid);
+        if (m) { m.feedback = { helpful, sent: false }; this.state = st; }
+        this.sendFeedback(mid, helpful, null);
+        this.focusFirst(`#fbc${mid}`);
       }));
       const lang = r.querySelector("#au-lang");
       if (lang) lang.addEventListener("change", () => this.setLanguage(lang.value));

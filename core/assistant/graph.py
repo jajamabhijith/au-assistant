@@ -32,6 +32,7 @@ from core.answering.answer import (
     generate,
     normalise_citations,
     renumber,
+    scrub,
     source_card,
     split_follow_ups,
     unsupported,
@@ -157,7 +158,7 @@ def build(llm, searcher, router=None, fast_model: str | None = None, model: str 
     def finalize(s: State) -> dict:
         sources = s["sources"]
         text, used = renumber(s["draft"], len(sources), [x["url"] for x in sources])
-        text = SOURCES_LINE.sub("", text).strip()
+        text = scrub(SOURCES_LINE.sub("", text)).strip()
         text = mask_pii(text, skip=OUTPUT_SKIP)[0]
         cards = [source_card(i + 1, sources[k - 1]) for i, k in enumerate(used)]
         notes = []
