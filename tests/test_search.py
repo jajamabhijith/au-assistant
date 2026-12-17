@@ -146,3 +146,24 @@ def test_only_tables_close_to_the_best_enter_the_list():
     res = Searcher(settings=None, embedder=FakeEmbedder(), connect=connect).search("savings interest rate")
     ranks = {x["id"]: x["table_rank"] for x in res.sources}
     assert ranks[2] == 1 and ranks.get(1) is None       # 0.69 is more than 0.05 below 0.77
+
+
+class WeakTablesConn(TableConn):
+    def fetchall(self):
+        s = self.sql
+        if "kind = 'table'" in s:
+            return [(2, 0.56)]                         # best table far below the best meaning match
+        if "embedding <=>" in s:
+            return [(1, 0.70)]
+        return super().fetchall()
+
+
+def test_weak_tables_are_ignored():
+    conn = WeakTablesConn()
+
+    @contextmanager
+    def connect():
+        yield conn
+
+    res = Searcher(settings=None, embedder=FakeEmbedder(), connect=connect).search("Altura vs Vetta fees")
+    assert all(x["table_rank"] is None for x in res.sources)

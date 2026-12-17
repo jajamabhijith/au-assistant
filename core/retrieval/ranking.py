@@ -33,8 +33,8 @@ VARIANT_ASK = re.compile(r"callable|monthly|payout|\bcrores?\b|\bcr\b|mahina|mah
 FCNR_PAGE = re.compile(r"fcnr|foreign[-\s]currency", re.I)
 FCNR_ASK = re.compile(r"fcnr|foreign\s+currency|\bnri\b|\busd\b|dollar|\bgbp\b|pound|\beur\b|euro|\bcad\b|"
                       r"\baud\b|\bsgd\b|\bjpy\b|\bchf\b|\bhkd\b", re.I)
-BUSINESS_PAGE = re.compile(r"/business-banking/|business[-\s]app|/business/|\bbusiness\b|\bcorporate\b|\bcommercial\b",
-                           re.I)
+BUSINESS_PAGE = re.compile(r"/business-banking/|business[-\s]app|/business/|\bbusiness\b(?![-\s]+days?\b)|\bcorporate\b|"
+                           r"\bcommercial\b|current[-\s]account", re.I)   # 'within 2 business days' is not business
 BUSINESS_ASK = re.compile(r"\b(business|current\s+account|company|firm|corporate|commercial|msme|sme|merchant|"
                           r"proprietor|trade)\b", re.I)
 OTHER_ACCOUNT = 0.5      # fee chunks of a different account when the question names one
@@ -107,6 +107,13 @@ def is_variant_table(chunk: dict, query: str) -> bool:
     return carries_rates and segment_penalty(chunk, query) < 1.0
 
 
+def is_business(chunk: dict, query: str) -> bool:
+    """A business-banking chunk (Business app steps, current-account fee PDFs) for a question that isn't about
+    business."""
+    where = f"{chunk.get('url', '')} {chunk.get('title', '')} {chunk.get('heading', '')}"
+    return bool(BUSINESS_PAGE.search(where)) and not BUSINESS_ASK.search(query)
+
+
 def number_types(query: str) -> list[str]:
     """Which table types a question asks numbers from: ['rates'], ['charges'], both, or []."""
     return [ctype for p, ctype, _ in INTENT_BOOST if ctype in ("rates", "charges") and p.search(query)]
@@ -148,9 +155,14 @@ def select(chunks: dict, fused: dict, query: str, k: int, named_accounts=frozens
     plain_types = {chunks[c].get("content_type") for c in final
                    if chunks[c].get("kind") == "table" and chunks[c].get("content_type") in ("rates", "charges")
                    and segment_penalty(chunks[c], query) == 1.0}
+    # Business pages answer a retail question with the wrong steps (Business app for 'update my mobile number',
+    # current-account fee PDFs for 'NEFT charges'): left out when a retail chunk of the same type is there.
+    retail_types = {chunks[c].get("content_type") for c in final if not is_business(chunks[c], query)}
     out, per_doc = [], {}
     for cid in sorted(final, key=lambda c: -final[c]):
         if use_priority and plain_types and is_variant_table(chunks[cid], query):
+            continue
+        if use_priority and is_business(chunks[cid], query) and chunks[cid].get("content_type") in retail_types:
             continue
         key = doc_key(chunks[cid])
         if use_priority and per_doc.get(key, 0) >= MAX_PER_DOC:

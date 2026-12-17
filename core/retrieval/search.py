@@ -30,6 +30,9 @@ VERSION_TTL_S = 60       # re-check which index version is active at most once a
 QUERY_CACHE = 2000       # query embeddings kept in memory (Redis-backed cache comes with the API step)
 TABLE_CANDIDATES = 60    # rate tables scored exactly; the plain (non Green/Bulk/FCNR...) ones are kept ...
 TABLE_KEEP = 8           # ... up to this many, as a third ranked list,
+TABLE_MAX_GAP = 0.08     # the table list counts only if its best table is this close to the best meaning match:
+                         # FD 0.682 vs 0.740, savings 0.765 vs 0.765 - but 'Altura vs Vetta fees' 0.565 vs 0.697
+                         # (no table answers it; unrelated fee tables pushed out the card pages, Dec 17)
 TABLE_MARGIN = 0.05      # ... and only those within this similarity of the best plain table: the asked product's
                          # tables stand out (savings 0.765 vs FD 0.652), so other products' tables stay out (Dec 15)
 RARE_SHARE = 0.03        # a word in under 3% of chunks is 'rare' (a name: zenith, rtgs, ivy) -> required
@@ -244,7 +247,9 @@ class Searcher:
         plain = [(cid, float(s)) for cid, s in table_rows
                  if cid in chunks and ranking.segment_penalty(chunks[cid], rq) == 1.0]
         best_table = plain[0][1] if plain else 0.0
-        tables = [cid for cid, s in plain if s >= best_table - TABLE_MARGIN][:TABLE_KEEP]
+        best_meaning = float(meaning[0][1]) if meaning else 0.0
+        tables = [cid for cid, s in plain if s >= best_table - TABLE_MARGIN][:TABLE_KEEP] \
+            if plain and best_table >= best_meaning - TABLE_MAX_GAP else []
         t_rank = {cid: n + 1 for n, cid in enumerate(tables)}
         fused = ranking.rrf([cid for cid, _ in meaning], word_ids, tables)
         picked = ranking.select(chunks, fused, rq, k, ranking.named_accounts(accounts, rq))

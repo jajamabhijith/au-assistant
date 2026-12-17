@@ -132,3 +132,22 @@ def test_variant_rate_notices_are_left_out_too():
     fused = {1: 0.03, 6: 0.02, 7: 0.02, 8: 0.02}
     assert {c for c, _ in select(chunks, fused, "2 year FD interest rate", 8)} == {1, 8}
     assert 7 in {c for c, _ in select(chunks, fused, "monthly payout FD rates", 8)}
+
+
+def test_business_pages_left_out_of_retail_questions():
+    sup = "https://www.au.bank.in/support/contact-us/"
+    chunks = {
+        1: _c(1, sup + "business/accounts/update-account-details/how-do-i-update-my-mobile-number",
+              "How do I update my mobile number?", kind="text", ctype="support"),
+        2: _c(2, sup + "retail/accounts/update-account-details/how-can-i-update-my-mobile-number",
+              "How can I update my mobile number?", kind="text", ctype="support"),
+        3: _c(3, "https://www.au.bank.in/content-fragmnets/pdf/service-fees/current-account/vyapar.pdf",
+              "IMPS charges", kind="text", ctype="charges"),
+        4: _c(4, sup + "retail/accounts/x", "Refund within 2 business days", kind="text", ctype="support"),
+    }
+    fused = {1: 0.05, 2: 0.03, 3: 0.03, 4: 0.01}
+    got = {c for c, _ in select(chunks, fused, "update the mobile number linked to my account", 8)}
+    assert 1 not in got and {2, 4} <= got                  # 'business days' is not a business page
+    assert 3 in got                                        # no retail charges chunk -> kept
+    assert 1 in {c for c, _ in select(chunks, fused, "update mobile number for my business account", 8)}
+    assert 3 in {c for c, _ in select(chunks, fused, "IMPS charges on a current account", 8)}

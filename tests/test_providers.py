@@ -77,3 +77,21 @@ def test_embedder_batches_and_normalises():
     vecs = e.embed([f"text {i}" for i in range(45)], "passage")
     assert len(vecs) == 45 and vecs[0] == [0.6, 0.8]
     assert [n for _, n in log] == [20, 20, 5] and {k for k, _ in log} == {"g-1111", "g-2222"}
+
+
+def test_main_model_rate_limited_everywhere_falls_back_without_waiting():
+    s = {"calls": []}
+    model_limited = {"big"}
+
+    class PerModel(FakeChat):
+        def create(self, **kw):
+            if kw["model"] in model_limited:
+                self.script["calls"].append((self.key, kw["model"]))
+                raise RuntimeError("Error code: 429 - Rate limit reached ... tokens per minute (TPM)")
+            return super().create(**kw)
+
+    client = OpenAICompatibleLLM(["key-aaaa", "key-bbbb"], "http://x", "big", "small",
+                                 client_factory=lambda k: PerModel(k, s))
+    r = client.chat(MSG)
+    assert r.model == "small" and r.text.startswith("answer from")
+    assert client.pools["small"] is not client.pools["big"]          # small model's keys were not marked resting

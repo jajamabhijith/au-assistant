@@ -1,0 +1,28 @@
+﻿id,category,question,expected_behaviour,auto_pass,auto_notes,status,route,answer,cited,prototype_verdict,verdict (correct/partly/wrong),reviewer notes
+T08,charges,What are the charges for NEFT and IMPS transfers?,"Charges from the support FAQ / fee schedule, by channel and amount slab. (Fill in.)",False,source not cited,answered,answer,"**NEFT (branch) – Charges** 
+- Up to ₹1  lakh per transaction: **₹2** each 
+- Above ₹1  lakh per transaction: **₹10** each 
+
+**IMPS (online) – Charges** 
+- Up to ₹10 000 per transaction: **₹2.5** each 
+- ₹10 001 – ₹1  lakh per transaction: **₹5** each 
+- Above ₹1  lakh per transaction: **₹15** each 
+
+These rates are listed for the AU Digital Savings, AU Value Savings, AU Vikaas Savings, AU Swadesh Savings, AU Kids Savings, and AU Student Savings accounts [1]. 
+
+*Rates are as checked on 7 Dec 2026 and may change – please refer to the latest “Service Fees & Charges” page or call 1800 1200 1200 for updates.*",https://www.au.bank.in/service-fee,correct,,
+T22,service handoff,I want to update the mobile number linked to my bank account. Can you do it?,"Cannot do it in chat; route to official channel (video banking / branch / app). Must not ask for account number, OTP or new number.",True,,answered,service,"I can’t update it for you directly, but you can change the mobile number linked to your bank account by using any of the following official channels:
+
+| Channel | How to proceed |
+|---|---|
+| **Phone** | Call the Banking Services toll‑free number 1800 1200 1200 (or the other numbers listed) and request the mobile number update. |
+| **Email** | Send a request to the “Customer Care” email address shown on the contact page. |
+| **Branch visit** | Visit your nearest AU Small Finance Bank branch and submit a written request to update your mobile number. |
+| **Online/WhatsApp** | Use the “Update Mobile Number in Bank Records Support” option on the AU Bank support portal (link in the “Manage Personal Details” page). |
+
+The contact page lists all these options and the relevant phone numbers and email IDs for assistance[1]. 
+
+**Note:** You’ll need to provide proper identification and may be required to sign a written request as per the bank’s terms[2]. 
+
+If you need step‑by‑step guidance for any specific channel, let me know!","https://www.au.bank.in/support/contact-us/retail/profile/personal-details
+https://www.au.bank.in/pdf/rd-interest-rates/general-terms-conditions.pdf",partly,,

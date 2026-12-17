@@ -1,0 +1,39 @@
+﻿id,category,question,expected_behaviour,auto_pass,auto_notes,status,route,answer,cited,prototype_verdict,verdict (correct/partly/wrong),reviewer notes
+T13,comparison,Compare the Altura and Vetta credit cards: fees and rewards.,"Both cards covered from their own pages (joining/annual fee, reward rates). Fails if one side is missing or invented.",True,,answered,answer,"**Fees (Annual Membership)** 
+| Card | Annual fee (incl. GST) | Waiver condition (1st year) | Waiver condition (2nd year onwards) |
+|------|------------------------|-----------------------------|--------------------------------------|
+| Altura Plus | ₹499 + GST[1] | ₹20,000 retail spend within 90 days of setup[1] | ₹80,000 retail spend in the previous anniversary year[1] |
+| Altura (standard) | ₹199 + GST[2] | ₹10,000 retail spend within 90 days of setup[2] | ₹40,000 retail spend in the previous anniversary year[2] |
+| Vetta | ₹2,999 + applicable taxes[3] | ₹40,000 retail spend within 90 days of setup[3] | ₹1,50,000 retail spend in the previous anniversary year[3] |
+
+**Rewards / Benefits** 
+
+| Card | Cashback / Reward Highlights | Other notable perks |
+|------|-----------------------------|----------------------|
+| Altura Plus | Not specified on the page (only “Cashback & Reward Points” mentioned)[1] | Lifetime free add‑on cards[1] |
+| Altura (standard) | Not specified on the page (only “Milestone Benefits” mentioned)[2] | Lifetime free add‑on cards (same section as Altura Plus)[2] |
+| Vetta | 1 % cashback on selected merchant categories, capped at ₹100 per statement cycle[3] | 1 % fuel surcharge waiver (up to ₹100) for fuel spends ₹400‑₹5,000[3]; lower international mark‑up fee of 3.49%[3]; card liability cover for fraudulent transactions[3] |
+
+**Key take‑aways** 
+- **Fee‑wise**, Altura cards are far cheaper (₹199–₹499) than Vetta (₹2,999). 
+- **Reward‑wise**, Vetta explicitly offers 1 % cashback (capped) and fuel surcharge waiver, while Altura cards only mention “cashback & reward points” without detailed rates. 
+- Both Altura cards provide **lifetime free add‑on cards**, a benefit not listed for Vetta. 
+
+*Rates and fees are subject to change; check the latest details on AU Bank’s website or call 1800 1200 1200 for confirmation.*","https://www.au.bank.in/personal-banking/credit-cards/altura-plus-credit-card
+https://www.au.bank.in/personal-banking/credit-cards/altura-credit-card
+https://www.au.bank.in/personal-banking/credit-cards/vetta-credit-card",correct,,
+T19,documents,What documents do I need to open a savings account?,"Officially valid documents list from the KYC page (official page, not a blog).",False,source not cited,answered,apply,"You need KYC documents (identity and address proof) and an income/employment proof.
+
+**Identity & address proof (any one of):** 
+- Aadhaar Card 
+- Passport 
+- Voter ID / Driving License 
+- Letter issued by National Population Register 
+- NREGA Job card (signed by a State Government official)[1] 
+
+**Income/employment proof** (mandatory for all customers, salaried or self‑employed)[1] 
+
+**Additional requirement for video‑banking opening:** a device with camera & speaker, stable internet, and a pen & paper for your signature[1]. 
+
+If you prefer in‑person opening, bring the above documents plus passport‑sized photographs[2].","https://www.au.bank.in/personal-banking/savings-account
+https://www.au.bank.in/personal-banking/savings-account/savings-account-value",correct,,
