@@ -18,6 +18,8 @@
  */
 (() => {
   "use strict";
+  // server-side rendering (Next.js, Angular Universal): no browser here - do nothing, the browser bundle registers it
+  if (typeof window === "undefined" || !window.customElements) return;
   if (customElements.get("au-assistant")) return;
 
   const VERSION = "1.0.0";

@@ -1,0 +1,44 @@
+{
+  "name": "@au-assistant/widget",
+  "version": "1.0.0",
+  "description": "AU Bank website assistant: an embeddable chat and search-bar web component that answers from the bank's approved website content, with citations.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./au-assistant.js",
+  "module": "./au-assistant.js",
+  "types": "./au-assistant.d.ts",
+  "exports": {
+    ".": {
+      "types": "./au-assistant.d.ts",
+      "default": "./au-assistant.js"
+    },
+    "./au-assistant.js": "./au-assistant.js"
+  },
+  "files": [
+    "au-assistant.js",
+    "au-assistant.d.ts",
+    "README.md"
+  ],
+  "sideEffects": [
+    "./au-assistant.js"
+  ],
+  "keywords": [
+    "web-component",
+    "custom-element",
+    "chat",
+    "search",
+    "assistant",
+    "banking"
+  ],
+  "browserslist": [
+    "last 2 Chrome versions",
+    "last 2 Edge versions",
+    "last 2 Firefox versions",
+    "last 2 Safari versions",
+    "iOS >= 15",
+    "Android >= 10"
+  ],
+  "publishConfig": {
+    "access": "restricted"
+  }
+}
