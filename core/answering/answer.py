@@ -224,6 +224,52 @@ LEAKED_LABEL = re.compile(r"\s*\(?\b(?:in|from|see|per|as per(?: the table in)?|
 BARE_LABEL = re.compile(r"(?<![\[\w-])S[1-8](?![\]\w-])")        # our labels are S1..S8 only
 
 
+LOOP_NGRAM = 8            # the same 8 words ...
+LOOP_TIMES = 5            # ... 5+ times = the model is looping (real lists differ in their names)
+DUP_MARK = re.compile(r"\s*\((?:duplicate|repeat(?:ed)?)\)", re.I)
+
+
+def looped(text: str) -> bool:
+    """The model got stuck repeating itself ('Current Account – Samriddhi (duplicate), ...' until the token limit)."""
+    if DUP_MARK.search(text or "") and len(DUP_MARK.findall(text)) >= 3:
+        return True
+    w = re.findall(r"\w+", (text or "").lower())
+    counts: dict[tuple, int] = {}
+    for i in range(len(w) - LOOP_NGRAM + 1):
+        g = tuple(w[i:i + LOOP_NGRAM])
+        counts[g] = counts.get(g, 0) + 1
+        if counts[g] >= LOOP_TIMES:
+            return True
+    return False
+
+
+def collapse_repeats(text: str) -> str:
+    """Last resort for a loop: drop '(duplicate)' marks, repeated items inside a line and repeated lines.
+    A line cut off by the token limit (no full stop, '|' or ']' at the end) is dropped."""
+    out, seen_lines = [], set()
+    lines = (text or "").splitlines()
+    for n, line in enumerate(lines):
+        line = DUP_MARK.sub("", line)
+        for sep in (", ", "; "):
+            parts = line.split(sep)
+            if len(parts) > 3:
+                kept, seen = [], set()
+                for p in parts:
+                    k = re.sub(r"\W+", " ", p.lower()).strip()
+                    if k and k not in seen:
+                        seen.add(k)
+                        kept.append(p)
+                line = sep.join(kept)
+        key = re.sub(r"\W+", " ", line.lower()).strip()
+        if key and key in seen_lines:
+            continue
+        if n == len(lines) - 1 and key and not re.search(r"[.!?|\])】:]\s*$", line):
+            continue
+        seen_lines.add(key)
+        out.append(line)
+    return "\n".join(out).strip()
+
+
 def scrub(text: str) -> str:
     """Remove copied page artefacts and leftover internal labels from the final answer text."""
     lines = []

@@ -64,6 +64,7 @@ class State(TypedDict, total=False):
     model: str
     bad: list[str]
     repaired: bool
+    looped: bool              # the draft repeated itself until the token limit
     error: str
     attempts: int
     answer: Answer
@@ -111,7 +112,11 @@ def build(llm, searcher, router=None, fast_model: str | None = None, model: str 
         attempts = s.get("attempts", 0)
         sources = within_budget(s["sources"]) if attempts == 0 else s["sources"]
         note = ""
-        if s.get("bad"):                              # quote WHERE each figure was, so the model sees what to remove
+        if s.get("looped"):
+            note = ("\n\nIMPORTANT: your previous answer repeated the same items again and again. Write each item "
+                    "ONCE. If the SOURCES list many items, group them and give a count instead of repeating them. "
+                    "Keep the answer under 25 lines.")
+        elif s.get("bad"):                              # quote WHERE each figure was, so the model sees what to remove
             from core.answering.answer import context
             where = "; ".join(f"{b} in \"{context(s.get('draft', ''), b, 30)}\"" for b in s["bad"][:6])
             note = ("\n\nIMPORTANT: your previous answer contained things that are NOT in the SOURCES: " + where +
@@ -129,8 +134,11 @@ def build(llm, searcher, router=None, fast_model: str | None = None, model: str 
 
     def verify_node(s: State) -> dict:
         u = s["u"]
+        from core.answering.answer import looped
+        if looped(s.get("draft", "")):                # checked first: a loop also hides real errors
+            return {"bad": ["(repeated text)"], "looped": True, "notes": [f"repeated text (attempt {s['attempts']})"]}
         bad = unsupported(s.get("draft", ""), s["sources"], u.masked + " " + u.search_query)
-        out = {"bad": bad}
+        out = {"bad": bad, "looped": False}
         if bad:
             from core.answering.answer import context
             seen = ", ".join(f"{b} in '{context(s.get('draft', ''), b)}'" for b in bad[:6])
@@ -141,8 +149,14 @@ def build(llm, searcher, router=None, fast_model: str | None = None, model: str 
 
     def repair(s: State) -> dict:
         """Retry still unconfirmed: drop only the unconfirmed lines/rows and keep the confirmed, cited rest."""
-        from core.answering.answer import repaired
+        from core.answering.answer import collapse_repeats, looped, repaired, unsupported
         u = s["u"]
+        if s.get("looped"):                           # still looping after the retry: remove the repeats
+            text = collapse_repeats(s.get("draft", ""))
+            if not text or looped(text) or unsupported(text, s["sources"], u.masked + " " + u.search_query):
+                return {"repaired": False, "notes": ["repair: repeated text could not be cleaned"]}
+            return {"repaired": True, "draft": text, "bad": [], "looped": False,
+                    "notes": ["repair: repeated items removed"]}
         text = repaired(s.get("draft", ""), s["sources"], u.masked + " " + u.search_query)
         if text is None:
             return {"repaired": False, "notes": ["repair: not enough confirmed content left"]}

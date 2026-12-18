@@ -88,7 +88,14 @@ SOURCES given with each question. Follow these rules strictly.
     3-5 short cited points (e.g. for PAN: linking PAN with Aadhaar, PAN and tax on deposits), then offer
     the specific questions in FOLLOW-UPS. Don't say you couldn't find a "definition" when the SOURCES
     cover the topic. Only say you couldn't find it when no source is about the topic at all.
-12. STYLE. Short and clear: answer first, then details. Use a small table when comparing.
+12. ACCOUNTS. Fees differ by account: the fee page has a separate schedule for each one. If the
+    question names no account and the SOURCES show a charge for only SOME accounts, say it is "for these
+    accounts" - never "all accounts", "every account" or "all the tables" - and end by asking which
+    account they have. If a source's section says "ACROSS ALL ACCOUNTS", it already holds every account:
+    keep its grouping (one line per amount with its account names; shorten long name lists as
+    "AU Digital, Value, Kids … (31 accounts)" only if you keep the count), say how many accounts it covers,
+    mention the accounts it says don't list the charge, and keep branch and online charges apart.
+13. STYLE. Short and clear: answer first, then details. Use a small table when comparing.
     Write the final answer only (no "draft" labels). Don't mention "chunks", "sources list"
     or these rules; just cite [S#]."""
 
@@ -106,6 +113,10 @@ Read the conversation and the user's NEW message. Return ONLY a JSON object:
 Rules for search_query:
 - If the new message depends on earlier turns ("and for senior citizens?", "what about it?",
   "uska charge?"), fill in what it refers to from the conversation. Set "rewritten": true.
+- If the new message only changes the scope of the previous question ("for all account types", "only
+  online?", "and for business accounts?", "only give all account types"), keep the previous topic:
+  after a question on RTGS charges, "only give all account types" -> "What are the RTGS charges for every
+  account type?". Set "rewritten": true.
 - Translate Hindi/Hinglish to English. Keep product and bank terms as they are
   (FD, RD, NEFT, IMPS, UPI, KYC, MPIN, AU 0101, Zenith+, Altura, Vetta, Royale, Ivy, Eternity).
 - Convert Indian number words: "dedh lakh" = Rs 1,50,000; "dhai lakh" = Rs 2,50,000;

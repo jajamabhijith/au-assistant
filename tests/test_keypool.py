@@ -78,8 +78,52 @@ def test_key_rests_only_as_long_as_the_provider_says():
     assert pool.acquire() == "key-aaaa"
     pool.report_rate_limited(k)                    # provider gave no time: the fixed default
     now[0] += 9
-    import pytest
-
-    from core.providers.keypool import NoKeyAvailable
     with pytest.raises(NoKeyAvailable):
         pool.acquire()
+
+
+def test_refused_key_is_skipped_for_good():
+    from core.providers.keypool import key_refused
+    pool = KeyPool("gemini", ["paid-1111", "free-2222"])
+    msg = "403 PERMISSION_DENIED. The Gemini API free tier is not available for this project. project-unavailable"
+    assert key_refused(msg) == "no billing on its project"
+    assert key_refused("Error code: 401 - Invalid API Key") != ""
+    assert key_refused("429 RESOURCE_EXHAUSTED") == "" and key_refused("503 unavailable") == ""
+    assert pool.report_unusable("free-2222", key_refused(msg)) is True
+    assert pool.report_unusable("free-2222", "again") is False
+    assert {pool.acquire() for _ in range(4)} == {"paid-1111"}
+    assert pool.status()[1]["state"].startswith("unusable")
+
+
+def test_all_keys_refused_raises_clear_error():
+    pool = KeyPool("gemini", ["a-1111"])
+    pool.report_unusable("a-1111", "no billing on its project")
+    with pytest.raises(NoKeyAvailable, match="no usable key"):
+        pool.acquire()
+
+
+def test_call_with_keys_skips_refused_key_and_succeeds():
+    from core.providers.retry import call_with_keys
+    pool = KeyPool("gemini", ["free-2222", "paid-1111"])
+    waits = []
+
+    def fn(key):
+        if key == "free-2222":
+            raise RuntimeError("403 PERMISSION_DENIED. The Gemini API free tier is not available for this project.")
+        return "ok"
+
+    assert call_with_keys(pool, fn, "embed", sleep=waits.append) == "ok"
+    assert waits == []                                   # no 5 s back-off for a refused key
+    assert call_with_keys(pool, fn, "embed", sleep=waits.append) == "ok"
+
+
+def test_call_with_keys_all_refused_raises_provider_error():
+    from core.providers.base import ProviderError
+    from core.providers.retry import call_with_keys
+    pool = KeyPool("gemini", ["free-2222"])
+
+    def fn(key):
+        raise RuntimeError("Error code: 401 - Invalid API Key")
+
+    with pytest.raises(ProviderError, match="no usable key"):
+        call_with_keys(pool, fn, "embed", sleep=lambda s: None)

@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 
 from core.common.text import STOP, tokens
 from core.db import version_filter
-from core.retrieval import ranking
+from core.retrieval import fee_matrix, ranking
 
 CANDIDATES = 40          # from each of the two searches
 TOP_K = 8                # sources given to the answer step
@@ -161,6 +161,22 @@ class Searcher:
             self._fee_accounts = (vid, names)
         return self._fee_accounts[1]
 
+    def fee_tables(self, conn, vid: int, question: str, types: list[str], accounts: list[str], timings: dict) -> list:
+        """A charge question naming no account: the fee-page tables that mention the charge, for every account
+        (see fee_matrix). Heading + text, because the row says 'Annual Fees' and its section says 'Debit Card'."""
+        if "charges" not in types or not accounts or ranking.named_accounts(accounts, question):
+            return []
+        want = fee_matrix.charge_words(question)
+        if not want:
+            return []
+        t = time.monotonic()
+        rows = conn.execute(f"""SELECT {', '.join(COLS)} FROM chunks
+                                WHERE index_version = %s AND kind = 'table' AND heading LIKE %s
+                                  AND to_tsvector('simple', heading || ' ' || text) @@ to_tsquery('simple', %s)""",
+                            (vid, f"%{ranking.FEE_SUFFIX}%", fee_matrix.tsquery(want))).fetchall()
+        timings["fees_across"] = round((time.monotonic() - t) * 1000)
+        return rows
+
     def word_shares(self, conn, vid: int, words: list[str]) -> dict[str, float]:
         """Share of chunks containing each word (index lookups, cached per version)."""
         if vid not in self._totals:
@@ -242,6 +258,7 @@ class Searcher:
             ids = list(dict.fromkeys([r[0] for r in meaning] + word_ids + [r[0] for r in table_rows]))
             rows = conn.execute(f"SELECT {', '.join(COLS)} FROM chunks WHERE id = ANY(%s)", (ids,)).fetchall() if ids else []
             accounts = self.fee_accounts(conn, vid)
+            fee_rows = self.fee_tables(conn, vid, rq, types, accounts, timings)
         chunks = {r[0]: dict(zip(COLS, r, strict=True)) for r in rows}
         sim = {cid: float(s) for cid, s in table_rows}
         sim.update({cid: float(s) for cid, s in meaning})
@@ -264,6 +281,10 @@ class Searcher:
             c.update(score=round(score, 5), similarity=sim.get(cid), meaning_rank=m_rank.get(cid),
                      keyword_rank=w_rank.get(cid), table_rank=t_rank.get(cid))
             sources.append(c)
+        if fee_rows:                       # a charge, no account named: one source with every account's row
+            across = fee_matrix.build(rq, [dict(zip(COLS, r, strict=True)) for r in fee_rows], accounts)
+            if across:
+                sources = [across] + [s for s in sources if ranking.FEE_SUFFIX not in (s.get("heading") or "")][:k - 1]
         timings["total"] = round((time.monotonic() - t0) * 1000)
         return SearchResult(question, vid, sources, timings, keyword_used)
 
@@ -293,7 +314,9 @@ def main(argv=None):
         if s["heading"]:
             print(f"    > {s['heading'][:110]}")
         print(f"    {s['url']}")
-        if args.debug:
+        if s.get("across_accounts"):                  # the one-charge-every-account table: show it whole
+            print("    " + s["text"].replace("\n", "\n    "))
+        elif args.debug:
             print("    " + s["text"][:300].replace("\n", " | "))
 
 

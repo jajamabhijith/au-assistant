@@ -49,7 +49,7 @@ def check(test: dict, result: dict) -> dict:
     src = test.get("expected_source") or ""
     cited = [s["url"] for s in result.get("sources", [])]
     source_ok = None if not src else any(src.rstrip("/") in u for u in cited)
-    lang = EXPECTED_LANGUAGE.get(test["category"])
+    lang = EXPECTED_LANGUAGE.get(test.get("language") or test["category"])
     lang_ok = None if not lang else detect_language(answer)[0] == lang
     checks = {"must_contain": not missing, "must_not_contain": not leaked, "source": source_ok, "language": lang_ok}
     applicable = [v for v in checks.values() if v is not None]
@@ -99,6 +99,42 @@ class Api:
         if conv:
             self.sessions[conv] = d["session_id"]
         return {**d, "tokens_in": None, "tokens_out": None, "notes": [], "search_query": None}
+
+
+def sample(tests: list[dict], n: int) -> list[dict]:
+    """About n questions, the same every time: round-robin over categories, and inside each category over
+    languages, so every category and language is in. A conversation counts as one unit and is kept whole."""
+    units: dict[str, list[list[dict]]] = {}
+    seen_conv: dict[str, list[dict]] = {}
+    for t in tests:
+        if t.get("conv"):
+            if t["conv"] in seen_conv:
+                seen_conv[t["conv"]].append(t)
+                continue
+            seen_conv[t["conv"]] = [t]
+            unit = seen_conv[t["conv"]]
+        else:
+            unit = [t]
+        units.setdefault(t["category"], []).append(unit)
+    for cat, us in units.items():                   # interleave languages inside the category
+        by_lang: dict[str, list] = {}
+        for u in us:
+            by_lang.setdefault(u[0].get("language", ""), []).append(u)
+        order, lists = [], list(by_lang.values())
+        while any(lists):
+            for lst in lists:
+                if lst:
+                    order.append(lst.pop(0))
+        units[cat] = order
+    picked, total, i = [], 0, 0
+    while total < n and any(i < len(us) for us in units.values()):
+        for us in units.values():
+            if i < len(us) and total < n:
+                picked.append(us[i])
+                total += len(us[i])
+        i += 1
+    keep = {t["id"] for u in picked for t in u}
+    return [t for t in tests if t["id"] in keep]           # original order: conversation turns stay in sequence
 
 
 def pct(values: list[float], p: float):
@@ -156,9 +192,18 @@ def main(argv=None):
     ap.add_argument("--resume", help="an earlier run folder to continue")
     ap.add_argument("--only", help="comma-separated test ids")
     ap.add_argument("--pause", type=float, default=0.0, help="seconds between questions (free-tier limits)")
+    ap.add_argument("--tests", default=str(TESTS), help="question file (default: the 28 tests; eval/bank.json = bank)")
+    ap.add_argument("--split", choices=["dev", "holdout"], help="bank only: dev (tuning) or holdout (final blind run)")
+    ap.add_argument("--sample", type=int, help="bank only: about N questions, spread over every category and language "
+                                               "(conversations kept whole) - for free-tier limits")
     args = ap.parse_args(argv)
 
-    tests = json.loads(TESTS.read_text(encoding="utf-8"))
+    tests_file = Path(args.tests)
+    tests = json.loads(tests_file.read_text(encoding="utf-8"))
+    if args.split:
+        tests = [t for t in tests if t.get("split") == args.split]
+    if args.sample:
+        tests = sample(tests, args.sample)
     if args.only:
         wanted = {x.strip() for x in args.only.split(",")}
         tests = [t for t in tests if t["id"] in wanted]
@@ -208,7 +253,7 @@ def main(argv=None):
         w = csv.writer(f)
         w.writerow(["id", "category", "question", "expected_behaviour", "auto_pass", "auto_notes", "status", "route",
                     "answer", "cited", "prototype_verdict", "verdict (correct/partly/wrong)", "reviewer notes"])
-        tmap = {t["id"]: t for t in json.loads(TESTS.read_text(encoding="utf-8"))}
+        tmap = {t["id"]: t for t in json.loads(tests_file.read_text(encoding="utf-8"))}
         for r in rows:
             t = tmap[r["id"]]
             notes = "; ".join(x for x in [f"missing {r['missing']}" if r["missing"] else "",

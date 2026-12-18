@@ -54,7 +54,7 @@ ACCOUNT_TYPES = {"savings", "saving", "current", "salary"}
 def product_name(chunk: dict) -> str:
     """The product a chunk is about: the account name on the fee page, otherwise the page title."""
     if FEE_SUFFIX in chunk.get("heading", ""):
-        return chunk["heading"].split(FEE_SUFFIX)[0].strip()
+        return chunk["heading"].split(FEE_SUFFIX)[0].split(" > ")[-1].strip()     # without any page heading above it
     title = re.sub(r"\s*\|.*$", "", chunk.get("title") or "").strip()
     return re.sub(r"\s*\((pdf|notice|form|document)\)$", "", title, flags=re.I).strip()   # 'Au ivy golf (PDF)' -> 'Au ivy golf'
 

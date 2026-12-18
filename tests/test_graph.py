@@ -98,3 +98,34 @@ def test_drop_unsupported_rows_and_sentences():
     out, n = drop_unsupported(text, SRC, "block card")
     assert n == 2 and "4,999" not in out and "Block it in the app" in out and "| Step | Detail |" in out
     assert repaired("Pay ₹4,999 [S1].", SRC, "q") is None                  # nothing confirmed left
+
+
+LOOP = ("Current accounts [S1]: Current Account – Value, Current Account – Basic, " +
+        ", ".join(["Current Account – Samriddhi (duplicate), Current Account – Premium (duplicate), "
+                   "Current Account – Maximum (duplicate)"] * 12) + ", Current Account")
+
+
+def test_loop_detected_and_collapsed():
+    from core.answering.answer import collapse_repeats, looped
+    assert looped(LOOP)
+    assert not looped("Call 1800 1200 1200 and press 2 to block your card [S1]. Then call 1800 1200 1200 again.")
+    names = ", ".join(f"AU {n} Savings Account" for n in ["Digital", "Kids", "Value", "Lite", "Royale", "Ivy", "Women"])
+    assert not looped(f"RTGS is free for {names} [S1].")         # a real long list is not a loop
+    clean = collapse_repeats(LOOP + "\nCall 1800 1200 1200 [S1].")
+    assert "(duplicate)" not in clean and clean.count("Samriddhi") == 1 and not looped(clean)
+
+
+def test_looping_draft_is_retried_with_a_note():
+    llm = LLM(LOOP, "Call 1800 1200 1200 and press 2 to block it [S1].")
+    g = build(llm, Searcher(), Router(verify=False))
+    path = visited(g, message="How do I block my card?", history=[])
+    assert path.count("generate") == 2 and path[-2:] == ["finalize", "wrap_up"]
+
+
+def test_looping_twice_is_cleaned_not_shown():
+    loop2 = "Call 1800 1200 1200 and press 2 to block your card [S1].\n" + \
+        ", ".join(["Call 1800 1200 1200 and press 2 to block your card"] * 8) + "\n"
+    out = Assistant(settings=None, llm=LLM(loop2, loop2), searcher=Searcher(), router=Router(verify=False)).ask(
+        "How do I block my card?", [])[1]
+    assert out.status == "answered" and out.text.count("press 2") == 1
+    assert any("repeated items removed" in n for n in out.notes)

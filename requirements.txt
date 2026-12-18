@@ -13,6 +13,7 @@ markdownify>=0.13
 pypdf>=5.0
 pypdfium2>=4.30          # renders scanned PDF pages for OCR (Apache/BSD licence)
 pillow>=10.0
+openpyxl
 # orchestration (Day 3): the assistant pipeline as a state graph
 langgraph>=1.0
 # api (used from Day 3)
