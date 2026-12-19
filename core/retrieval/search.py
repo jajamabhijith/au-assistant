@@ -108,6 +108,77 @@ class SearchResult:
         return max((s["similarity"] or 0.0 for s in self.sources), default=0.0)
 
 
+CARD_PRODUCT = re.compile(r"\bcredit\s+cards?\b|\bloans?\b|\bemi\b|\blocker\b|\bforex\b", re.I)
+COMPARE = re.compile(r"\b(compare|comparison|vs\.?|versus|difference|differ|differs|better|fark|farak|antar)\b|अंतर|तुलना|फ़र्क|फर्क",
+                     re.I)
+JOINER = re.compile(r"\s+(?:and|vs\.?|versus|or|aur|और)\s+", re.I)
+BOUNDARY = {"the", "of", "between", "compare", "comparison", "a", "an", "is", "are", "what", "whats", "for", "in", "on",
+            "mein", "ke", "ki", "ka", "difference", "differ", "differs", "vs", "versus", "better", "than", "which",
+            "with", "me", "my", "how", "does", "do", "fark", "farak", "antar", "kya", "hai"}
+
+
+def comparison_sides(question: str) -> list[str] | None:
+    """'Compare the fees of the LIT and SwipeUp credit cards' -> ['Compare the fees of the LIT', 'Compare the fees
+    of the SwipeUp credit cards']: each side's name is the run of words next to 'and / vs / or' up to a boundary
+    word; each side's query is the question without the other side. None unless it compares exactly two things."""
+    if not COMPARE.search(question):
+        return None
+    joins = list(JOINER.finditer(question))
+    if len(joins) != 1:
+        return None
+    j = joins[0]
+    left_tokens = list(re.finditer(r"\S+", question[:j.start()]))
+    right_tokens = list(re.finditer(r"\S+", question[j.end():]))
+    word = lambda m: re.sub(r"[^\w+]", "", m.group(0).lower())      # noqa: E731
+    i = len(left_tokens)
+    while i > 0 and word(left_tokens[i - 1]) not in BOUNDARY:
+        i -= 1
+    if i == len(left_tokens):
+        return None
+    left_start = left_tokens[i].start()
+    n = 0
+    while n < len(right_tokens) and word(right_tokens[n]) in BOUNDARY:          # 'and a regular FD'
+        n += 1
+    right_from = n
+    while n < len(right_tokens) and word(right_tokens[n]) not in BOUNDARY:
+        n += 1
+    if n == right_from:
+        return None
+    right_start = j.end() + right_tokens[right_from].start()
+    right_end = j.end() + right_tokens[n - 1].end()
+    left_name = question[left_start:j.start()].strip()
+    right_name = question[right_start:right_end].strip()
+    if "," in left_name or re.sub(r"\W", "", left_name.lower()) == re.sub(r"\W", "", right_name.lower()):
+        return None                                   # 3+ items ('NEFT, RTGS and IMPS'): one normal search
+    tail = re.sub(r"^[\w+]+", "", question[right_end:]) if question[right_end:right_end + 1].isalnum() else question[right_end:]
+    side_a = (question[:j.start()] + tail).strip()                   # without ' and <right>'
+    side_b = (question[:left_start] + question[right_start:]).strip()  # without '<left> and '
+    return [side_a, side_b]
+
+
+def merge_sides(question: str, parts: list["SearchResult"], k: int) -> "SearchResult":
+    """Interleave the sides' sources (best first, no duplicates) so each named product gets an equal share."""
+    out, seen = [], set()
+    lists = [list(p.sources) for p in parts]
+    while len(out) < k and any(lists):
+        for lst in lists:
+            while lst:
+                src = lst.pop(0)
+                key = (src.get("id"), src.get("url"), (src.get("text") or "")[:80])
+                if key not in seen:
+                    seen.add(key)
+                    out.append(src)
+                    break
+            if len(out) >= k:
+                break
+    timings = {"compare_sides": len(parts)}
+    for p in parts:
+        for name, ms in p.timings_ms.items():
+            timings[name] = timings.get(name, 0) + ms
+    return SearchResult(query=question, version=parts[0].version, sources=out, timings_ms=timings,
+                        keywords=" | ".join(p.keywords for p in parts if p.keywords))
+
+
 class Searcher:
     def __init__(self, settings, embedder=None, connect=None):
         from core.db import connect as db_connect
@@ -165,6 +236,8 @@ class Searcher:
         """A charge question naming no account: the fee-page tables that mention the charge, for every account
         (see fee_matrix). Heading + text, because the row says 'Annual Fees' and its section says 'Debit Card'."""
         if "charges" not in types or not accounts or ranking.named_accounts(accounts, question):
+            return []
+        if CARD_PRODUCT.search(question):            # credit-card / loan fees are not on the account fee page (B061)
             return []
         want = fee_matrix.charge_words(question)
         if not want:
@@ -224,7 +297,17 @@ class Searcher:
                typed: str | None = None) -> SearchResult:
         """question: what to search for (already rewritten). rank_query: text used for ranking boosts
         (defaults to the question). typed: what the user actually typed - 3 words or fewer is a topic search
-        ('FD', 'pan'), where the topic's own main page gets a boost."""
+        ('FD', 'pan'), where the topic's own main page gets a boost.
+        Comparisons ('Compare LIT and SwipeUp fees') search each side on its own and share the k places."""
+        sides = comparison_sides(rank_query or question)
+        if sides:
+            parts = [self.search_one(side, k, None, None, whole=rank_query or question) for side in sides]
+            return merge_sides(question, parts, k)
+        return self.search_one(question, k, rank_query, typed)
+
+    def search_one(self, question: str, k: int = TOP_K, rank_query: str | None = None,
+                   typed: str | None = None, whole: str | None = None) -> SearchResult:
+        """whole: the full question when this is one side of a comparison ('LIT' of 'LIT vs SwipeUp credit cards')."""
         t0 = time.monotonic()
         timings = {}
         vec = self.query_vector(question)
@@ -258,7 +341,8 @@ class Searcher:
             ids = list(dict.fromkeys([r[0] for r in meaning] + word_ids + [r[0] for r in table_rows]))
             rows = conn.execute(f"SELECT {', '.join(COLS)} FROM chunks WHERE id = ANY(%s)", (ids,)).fetchall() if ids else []
             accounts = self.fee_accounts(conn, vid)
-            fee_rows = self.fee_tables(conn, vid, rq, types, accounts, timings)
+            fee_rows = [] if whole and CARD_PRODUCT.search(whole) else self.fee_tables(conn, vid, rq, types, accounts,
+                                                                                        timings)
         chunks = {r[0]: dict(zip(COLS, r, strict=True)) for r in rows}
         sim = {cid: float(s) for cid, s in table_rows}
         sim.update({cid: float(s) for cid, s in meaning})

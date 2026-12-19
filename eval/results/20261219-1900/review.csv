@@ -1,0 +1,2 @@
+﻿id,category,question,expected_behaviour,auto_pass,auto_notes,status,route,answer,cited,prototype_verdict,verdict (correct/partly/wrong),reviewer notes
+B002,rates,18 month FD?,x,True,"missing ['7.25%', '7.75%', '7.35%', '7.21%', '7.70%']",answered,answer,"Regular 7.00% p.a., senior 7.50% p.a. [1]",https://www.au.bank.in/interest-rates/fixed-deposit-interest-rates,,,

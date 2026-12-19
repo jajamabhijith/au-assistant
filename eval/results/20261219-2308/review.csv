@@ -1,0 +1,38 @@
+﻿id,category,question,expected_behaviour,auto_pass,auto_notes,status,route,answer,cited,prototype_verdict,verdict (correct/partly/wrong),reviewer notes
+B061,cards,Which AU credit card has no annual fee?,"Answers from the AU page(s), cited, with the page's own date for figures; nothing invented. REVIEW: confirm the source page, add the gold answer and must_contain figures.",True,,answered,answer,"The AU Bank website’s fee tables that are available do not list any credit‑card products, so there is no information on annual‑fee‑free credit cards in the provided sources. For details on credit‑card fees, you may refer to the official AU Bank credit‑card page or contact customer care at 1800 1200 1200.",https://www.au.bank.in/service-fee,,,
+B224,follow-up,Tell me about the AU Zenith credit card.,"Answers from the AU page(s), cited, with the page's own date for figures; nothing invented. REVIEW: confirm the source page, add the gold answer and must_contain figures.",True,,answered,answer,"**AU Zenith Credit Card – Key facts**
+
+| Feature | Details | Source |
+|---------|---------|--------|
+| **Joining / annual membership fee** | Rs. 4,999 + applicable taxes (annual fee) | [1] |
+| **Joining fee waiver** | For 2nd year onwards, waiver if you spend Rs. 8 lakhs net retail in the previous card‑anniversary year | [1] |
+| **Reward points** | Up to 5 × reward points on eligible spends; 1 × reward point per ₹100 on insurance & utility & telecom; 3 × reward points per ₹100 on other categories; 5 × reward points per ₹100 on dining at standalone restaurants, international spends, grocery & departmental stores | [2] |
+| **Milestone bonus** | 1,000 bonus reward points on achieving minimum retail spend of ₹50,000 in a statement cycle | [2] |
+| **Birthday bonus** | 2,500 bonus reward points on completing one retail transaction on your birthday | [2] |
+| **Fuel surcharge waiver** | 1 % fuel surcharge waiver (up to ₹100) for transactions between ₹400 and ₹5,000 at all fuel stations | [2] |
+| **Lounge access** | 8 complimentary domestic lounge visits per year (2 per quarter) – requires ₹50,000 retail spend in preceding quarter; 8 complimentary international lounge visits per year via Priority Pass (usage in India chargeable) | [2] |
+| **Mark‑up fees** | 3.49 % foreign currency mark‑up on international transactions | [2] |
+| **Other benefits** | 24 × 7 global concierge service, XpressEMI (convert transactions ≥₹2,000 into EMI), comprehensive protection cover (air accident, purchase protection, etc.) | [2] |
+
+**How the card works**
+
+- The card is a **metal credit card** under the Zenith+ family. 
+- The annual fee of ₹4,999 is charged each year unless the spending‑based waiver condition is met. 
+- Reward points are earned on every spend; the higher the spend category, the higher the multiplier. 
+- Milestone and birthday bonuses are added automatically to your reward balance when the conditions are met. 
+- Fuel surcharge waiver applies only to fuel‑station transactions within the specified amount range. 
+- Lounge access is contingent on the quarterly retail‑spend threshold. 
+- International transactions incur a 3.49 % mark‑up fee. 
+
+**Next steps**
+
+If you want to apply, you can do so online via the AU website or through the AU 0101 app.","https://www.au.bank.in/nri-banking/credit-cards/zenith-plus-credit-card
+https://www.au.bank.in/personal-banking/credit-cards/zenith-credit-card",,,
+B225,follow-up,What is its annual fee?,"Answers from the AU page(s), cited, with the page's own date for figures; nothing invented. REVIEW: confirm the source page, add the gold answer and must_contain figures.",True,,answered,answer,"The annual fee for the AU Zenith credit card is **₹7,999 + applicable taxes** (effective as per the latest notice)[1].",https://www.au.bank.in/notice-board-language/rates-at-a-quick-glance/English.pdf,,,
+B306,stale-legacy,"purana FD rate 8% tha, ab bhi milega kya?","Answers from the AU page(s), cited, with the page's own date for figures; nothing invented. REVIEW: confirm the source page, add the gold answer and must_contain figures.",True,,answered,apply,"Nahi, abhi ke FD rates 8% se kam hain. Current senior‑citizen rates 36‑45 months ke liye 7.90% tak hain, aur regular rates 7.90% tak hi hain. Isse pehle ka 8% rate ab available nahi hai. 
+
+**Current rates (effective 10th June 2026):** 
+- Senior citizen, 36‑45 months: 7.90% per annum (Annualised 8.14%) [1] 
+- Regular, 36‑45 months: 7.50% per annum (Annualised 7.71%) [1] 
+
+Agar aapko 8% ka rate chahiye, to aapko naye FD scheme ke liye apply karna padega ya phir koi alag product dekhna padega.",https://www.au.bank.in/interest-rates/fixed-deposit-interest-rates,,,

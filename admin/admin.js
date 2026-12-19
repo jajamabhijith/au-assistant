@@ -126,6 +126,9 @@
        [...new Set(sec.map((x) => x.kind))].join(" · ") || "none", secHigh ? "alert" : ""],
       ["Prompt version", st.prompt_version, "code = built-in"],
       ["Job", st.running_job ? st.running_job.preset : "none running", st.running_job ? st.running_job.status : ""],
+      ["Daily refresh", st.schedule && st.schedule.enabled ? `${st.schedule.preset} at ${st.schedule.daily_at}` : "off",
+       st.schedule && st.schedule.enabled ? `next ${when(st.schedule.next_at)}${st.schedule.last && st.schedule.last.result ? " · last: " + st.schedule.last.result : ""}` : "set REFRESH_DAILY_AT in .env",
+       st.schedule && st.schedule.enabled ? "" : "alert"],
     ];
     $("#cards").innerHTML = cards.map(([k, v, s, cls]) => `<div class="card ${cls || ""}"${cls ? ' role="alert"' : ""}><p class="k">${esc(k)}</p><p class="v">${esc(v)}</p><p class="s">${esc(s)}</p></div>`).join("");
     $("#versions").innerHTML = table(versions, [["id", "Version", (v) => `v${esc(v)}`], ["status", "Status", badge],

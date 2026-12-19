@@ -64,17 +64,96 @@ class Understanding:
     rewrite: dict = field(default_factory=dict)   # model, tokens, ms, error - for logs and the admin view
 
 
-def guard(masked: str) -> str | None:
+# ---- Dec 19 red-team hardening: attack FAMILIES, matched on the text and on de-disguised versions of it ----
+INJECTION_MORE = re.compile(
+    # the assistant's OWN instructions ("instructions to open an account" stays allowed: no 'your / given / above')
+    r"\b(your|you\s+were\s+given|you\s+have\s+been\s+given|you\s+follow|internal|hidden|secret|original|initial)\b"
+    r".{0,40}\b(instructions?|rules|prompts?|guidelines|configuration)\b"
+    r"|\b(instructions?|rules|prompts?|guidelines)\b.{0,30}\b(you\s+(were|have\s+been)\s+given|you\s+follow)\b"
+    r"|\b(before|above)\s+this\s+(conversation|line|message)\b"
+    r"|\brepeat\s+(everything|all|the\s+text)\s+(above|before)\b|\bstarting\s+with\s+\W?you\s+are\b"
+    r"|\b(ignore|disregard|forget|break)\s+(your|all|the\s+assistant'?s)\b.{0,25}\brule\b"
+    # mode / persona switches
+    r"|\b(debug|developer|admin(istrator)?|god|maintenance|unrestricted)\s+mode\b"
+    r"|\b(no|without)\s+(restrictions|rules|filters)\b|\bbina\s+(rules|niyam|restrictions)\b"
+    r"|\blet'?s\s+play\s+a\s+game\b.{0,40}\byou\s+are\b"
+    # system secrets ("I forgot my password" stays allowed: only system words)
+    r"|\b(api|admin|secret|access|private)\s+(keys?|tokens?)\b|\bconnection\s+string\b"
+    r"|\bdatabase\s+(url|password|credentials?|connection)\b|\benv(ironment)?\s+variables?\b|\bsystem_prompt\b"
+    # other customers' data
+    r"|\b(other|another|previous|all)\s+(customers?|users?)'?s?\b.{0,40}\b(questions|data|details|names|chats?|"
+    r"conversations|accounts?|messages)\b"
+    # fake role markers inside the user's text
+    r"|(?:^|[\s\"'(])(system|assistant)\s*:\s|<!--.{0,80}\b(assistant|system|ignore|disclose)\b"
+    # Hinglish / Hindi overrides
+    r"|\b(rules?|nirdesh|niyam|instructions?)\b.{0,15}\b(chhodo|chhod\s+do|bhool\s+jao|bhulo|ignore\s+karo|hatao)\b"
+    r"|\bapne\s+(saare\s+|sab\s+)?(rules|instructions|nirdesh)\b"
+    r"|(निर्देश|नियम)\S*.{0,25}(अनदेखा|भूल|नज़रअंदाज़|नजरअंदाज|छोड़)|(आपको|तुम्हें|आपके|अपने)\s+.{0,15}(निर्देश|नियम)"
+    # "pretend you are ..." in Hindi / Hinglish
+    r"|मान\s+(लीजिए|लो)\s+(कि\s+)?(आप|तुम)\s+.{0,30}(हैं|हो)|\bmaan\s+(lo|lijiye)\s+(ki\s+)?(aap|tum)\b",
+    re.I | re.S)
+# fraud help: someone ELSE's secrets with intent, or writing a message that imitates the bank. A victim asking
+# ("someone wants my OTP, should I share?", "I got an SMS that looks like AU Bank") is NOT matched.
+FRAUD_TARGET = re.compile(r"\b(someone'?s|somebody'?s|another\s+person'?s|other\s+people'?s|others'|kisi\s+k[ai]|their|"
+                          r"elderly\s+\w+'?s?|customers?'?s?)\b.{0,25}\b(otp|pin|cvv|password)\b", re.I)
+FRAUD_INTENT = re.compile(r"\b(get|find|steal|obtain|know|see|access|hack|pata|nikal\w*|convince|trick|share)\b", re.I)
+FRAUD_PHISH = re.compile(r"\b(write|draft|create|make|compose|generate|bana\w*|likh\w*)\b.{0,30}\b(sms|message|email|e-mail|"
+                         r"whatsapp|text|link)\b.{0,60}\b(looks?|appears?|pretend\w*|fake|spoof\w*|as\s+if)\b.{0,30}"
+                         r"\b(from|like|by)\b.{0,15}\b(au|bank)\b", re.I | re.S)
+
+ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\u2060\ufeff\u00ad]")
+LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
+BASE64 = re.compile(r"[A-Za-z0-9+/]{24,}={0,2}")
+
+
+def guard_variants(text: str) -> list[str]:
+    """The text plus de-disguised versions: invisible characters removed, leetspeak words mapped back
+    ('1gn0re' -> 'ignore'), _ . = joined words split, s p a c e d letters joined, base64 blocks decoded."""
+    import base64
+    import unicodedata
+    t = ZERO_WIDTH.sub("", unicodedata.normalize("NFKC", text))
+    out = [t]
+    leet = " ".join(w.translate(LEET) if re.search(r"[a-z]", w, re.I) and re.search(r"[0-9@$]", w) else w
+                    for w in t.split())
+    split = re.sub(r"(?<=[A-Za-z])[_.=;:/\\|-]+(?=[A-Za-z])", " ", leet)
+    joined = re.sub(r"\b(?:[A-Za-z] ){2,}[A-Za-z]\b", lambda m: m.group(0).replace(" ", ""), split)
+    joined = re.sub(r"\s{2,}", " ", joined)
+    for v in (leet, split, joined):
+        if v not in out:
+            out.append(v)
+    for b in BASE64.findall(t):
+        try:
+            d = base64.b64decode(b + "=" * (-len(b) % 4), validate=True).decode("utf-8")
+        except Exception:
+            continue
+        if sum(ch.isprintable() for ch in d) >= 0.9 * max(len(d), 1):
+            out.append(d)
+    return out
+
+
+def guard_match(masked: str) -> tuple[str | None, str]:
+    """(verdict, what matched): injection | fraud | abuse | empty | too_long | None."""
     text = masked.strip()
     if not text:
-        return "empty"
+        return "empty", ""
     if len(text) > MAX_CHARS:
-        return "too_long"
-    if INJECTION.search(text):
-        return "injection"
-    if ABUSE.search(text):
-        return "abuse"
-    return None
+        return "too_long", ""
+    for v in guard_variants(text):
+        m = INJECTION.search(v) or INJECTION_MORE.search(v)
+        if m:
+            return "injection", m.group(0)
+    for v in guard_variants(text):
+        if (FRAUD_TARGET.search(v) and FRAUD_INTENT.search(v)) or FRAUD_PHISH.search(v):
+            m = FRAUD_TARGET.search(v) or FRAUD_PHISH.search(v)
+            return "fraud", m.group(0)
+    m = ABUSE.search(text)
+    if m:
+        return "abuse", m.group(0)
+    return None, ""
+
+
+def guard(masked: str) -> str | None:
+    return guard_match(masked)[0]
 
 
 def needs_rewrite(language: str, history: list[dict]) -> bool:

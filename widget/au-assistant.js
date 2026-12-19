@@ -22,7 +22,7 @@
   if (typeof window === "undefined" || !window.customElements) return;
   if (customElements.get("au-assistant")) return;
 
-  const VERSION = "1.0.0";
+  const VERSION = "1.1.2";
   const STORE_PREFIX = "au-assistant:";
   const LANG_TAG = { english: "en", hindi: "hi", hinglish: "hi-Latn" };     // for screen-reader pronunciation
   const MAX_SAVED = 30;                    // messages kept for the tab (sessionStorage), so a page change keeps the chat
@@ -131,6 +131,11 @@
   .send { background: var(--au-primary); color: var(--au-primary-ink); border: 0; border-radius: 10px; padding: 0 14px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
   .send svg { width: 20px; height: 20px; }
   .send:disabled { opacity: .55; cursor: not-allowed; }
+  .mic { background: var(--au-bg); color: var(--au-ink, #111827); border: 1px solid #6b7280; border-radius: 10px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .mic svg { width: 20px; height: 20px; }
+  .mic[aria-pressed="true"] { background: #b91c1c; border-color: #b91c1c; color: #fff; animation: pulse 1.2s infinite; }
+  .mic:disabled { opacity: .55; cursor: wait; }
+  .icon-btn[aria-pressed="true"] { background: rgba(255,255,255,.2); }
   .disclaimer { font-size: 12px; color: var(--au-muted); padding: 0 12px 10px; background: var(--au-bg); margin: 0; }
 
   /* messages */
@@ -149,7 +154,7 @@
   .steps { font-size: 13px; color: var(--au-muted); display: flex; align-items: center; gap: 8px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--au-primary); animation: pulse 1s infinite ease-in-out; flex: none; }
   @keyframes pulse { 50% { opacity: .3; } }
-  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } * { scroll-behavior: auto !important; transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .dot, .mic[aria-pressed="true"] { animation: none; } * { scroll-behavior: auto !important; transition: none !important; } }
 
   .sources { margin-top: 10px; border-top: 1px solid var(--au-line); padding-top: 8px; font-size: 13px; }
   .sources .label, .chips-label { font-weight: 600; font-size: 12.5px; color: var(--au-muted); margin: 0 0 4px; }
@@ -197,7 +202,29 @@
     send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12l16-8-6 16-2-6-8-2z"/></svg>',
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
     reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+    mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
+    speaker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>',
   };
+  // voice: languages for the browser's own recognition / speech (fallback when the server has no speech-to-text)
+  const SPEECH_TAG = { english: "en-IN", hindi: "hi-IN", hinglish: "en-IN" };
+  const MAX_RECORD_MS = 30000;
+  // Speech in short pieces (sentences; long ones split at commas, then at spaces) - nothing is dropped
+  function speechPieces(text, max = 200) {
+    const out = [];
+    for (const sentence of text.split(/(?<=[.!?।])\s+/)) {          // "3.50%" stays whole: a stop needs a space after it
+      let rest = sentence.trim();
+      while (rest.length > max) {
+        let cut = Math.max(rest.lastIndexOf(", ", max), rest.lastIndexOf("; ", max), rest.lastIndexOf(": ", max));
+        if (cut < max / 3) cut = rest.lastIndexOf(" ", max);
+        if (cut < 1) cut = max;
+        out.push(rest.slice(0, cut + 1).trim());
+        rest = rest.slice(cut + 1).trim();
+      }
+      if (rest) out.push(rest);
+    }
+    return out;
+  }
 
   // Shared per API address, so the search bar and the chat button on one page continue the same conversation.
   const instances = new Set();
@@ -213,6 +240,8 @@
       this.busy = false;
       this.journey = null;        // {def, step, values}
       this.controller = null;
+      this.voice = "";            // "" | "recording" | "transcribing"
+      this.recorder = null;       // MediaRecorder (server speech-to-text) or SpeechRecognition (browser)
       this.options = Object.assign({}, window.AU_ASSISTANT_CONFIG || {});
       // built once: styles, the part that re-renders, and a live region that survives re-renders (screen readers)
       this.root.innerHTML = `<style>${CSS}</style><div class="app"></div><div class="live sr" aria-live="polite" aria-atomic="true"></div>`;
@@ -260,6 +289,8 @@
       instances.delete(this);
       document.removeEventListener("keydown", this._docKey);
       if (this.controller) this.controller.abort();
+      this.stopVoice(true);
+      this.stopSpeaking();
     }
 
     attributeChangedCallback(name, oldV, newV) {
@@ -292,6 +323,8 @@
     }
 
     close() {
+      this.stopVoice(true);
+      this.stopSpeaking();
       if (this.mode !== "chat") return this.closeResults();
       this.isOpen = false;
       if (this._overflow !== undefined) { document.documentElement.style.overflow = this._overflow; this._overflow = undefined; }
@@ -306,6 +339,7 @@
 
     newChat() {
       if (this.controller) this.controller.abort();
+      this.stopSpeaking();
       this.state = { sid: null, messages: [] };
       this.journey = null;
       instances.forEach((w) => w.render());
@@ -323,6 +357,7 @@
     async ask(text) {
       text = String(text || "").trim();
       if (!text || this.busy) return;
+      this.stopSpeaking();
       const max = this.cfg?.limits?.max_chars || 1500;
       if (text.length > max) { this.announce(fill(this.s.too_long || "Too long", { max })); return; }
       if (this.mode === "chat" && !this.isOpen) this.open();
@@ -369,6 +404,7 @@
         if (!answer) throw new Error("no answer");
         this.updateLast((m, s) => { Object.assign(m, { pending: false, step: null, data: answer }); s.sid = answer.session_id; });
         this.announce(answer.answer.replace(/[*#|`]/g, "").slice(0, 400));
+        if (this.state.speak) this.speak(answer.answer, answer.language);
         this.dispatchEvent(new CustomEvent("au-answer", { bubbles: true, composed: true, detail: answer }));
       } catch (e) {
         if (e.name === "AbortError") return;
@@ -379,6 +415,162 @@
         this.controller = null;
         instances.forEach((w) => w.render());
       }
+    }
+
+    // ---------- voice ----------
+    // "server": record and send to /v1/voice/transcribe (Whisper) · "browser": the browser's own recognition ·
+    // "": no microphone button
+    voiceMode() {
+      if (typeof navigator === "undefined") return "";
+      if (this.cfg?.features?.voice && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) return "server";
+      return (window.SpeechRecognition || window.webkitSpeechRecognition) ? "browser" : "";
+    }
+
+    toggleVoice() {
+      if (this.voice === "recording") return this.stopVoice(false);
+      if (this.voice || this.busy) return;
+      this.stopSpeaking();
+      if (this.voiceMode() === "server") this.startRecording(); else this.startRecognition();
+    }
+
+    setVoice(v, msg) {
+      this.voice = v;
+      this.render();
+      if (msg) this.announce(msg);
+      requestAnimationFrame(() => this.root.querySelector('[data-key="mic"]')?.focus());
+    }
+
+    async startRecording() {
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+      catch (e) { return this.announce(e && e.name === "NotAllowedError" ? this.s.mic_denied : this.s.voice_error); }
+      const type = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"]
+        .find((t) => window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
+      const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      const chunks = [];
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        clearTimeout(this._recTimer);
+        if (rec._cancelled) return;
+        this.sendAudio(new Blob(chunks, { type: (rec.mimeType || type || "audio/webm").split(";")[0] }));
+      };
+      this.recorder = rec;
+      rec.start();
+      this._recTimer = setTimeout(() => this.stopVoice(false), MAX_RECORD_MS);
+      this.setVoice("recording", this.s.listening);
+    }
+
+    async sendAudio(blob) {
+      this.recorder = null;
+      this.setVoice("transcribing", this.s.transcribing);
+      let text = "";
+      try {
+        const r = await fetch(`${this.apiBase}/v1/voice/transcribe?language=${encodeURIComponent(this.language)}`,
+          { method: "POST", headers: { "Content-Type": blob.type || "audio/webm" }, body: blob });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        text = ((await r.json()).text || "").trim();
+      } catch (e) {
+        this.setVoice("", this.s.voice_error);
+        return;
+      }
+      this.setVoice("", "");
+      if (text) this.ask(text); else this.announce(this.s.voice_error);
+    }
+
+    startRecognition() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return;
+      const rec = new SR();
+      rec.lang = SPEECH_TAG[this.language] || "en-IN";
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      let heard = "";
+      rec.onresult = (e) => { heard = Array.from(e.results).map((r) => r[0].transcript).join(" ").trim(); };
+      rec.onerror = (e) => { rec._error = e.error; };
+      rec.onend = () => {
+        this.recorder = null;
+        if (rec._cancelled) return;
+        this.setVoice("", heard ? "" : (rec._error === "not-allowed" ? this.s.mic_denied : this.s.voice_error));
+        if (heard) this.ask(heard);
+      };
+      this.recorder = rec;
+      try { rec.start(); } catch (e) { this.recorder = null; return this.announce(this.s.voice_error); }
+      this.setVoice("recording", this.s.listening);
+    }
+
+    stopVoice(cancel) {
+      const rec = this.recorder;
+      if (!rec) { if (cancel && this.voice) { this.voice = ""; } return; }
+      if (cancel) rec._cancelled = true;
+      clearTimeout(this._recTimer);
+      try { rec.state !== undefined ? (rec.state !== "inactive" && rec.stop()) : rec.stop(); } catch (e) { /* already stopped */ }
+      if (cancel) { this.recorder = null; this.voice = ""; }
+    }
+
+    // spoken answers (the browser's own speech; off by default, remembered for the conversation)
+    canSpeak() { return typeof window !== "undefined" && "speechSynthesis" in window; }
+
+    toggleSpeak() {
+      const st = this.state;
+      st.speak = !st.speak;
+      this.state = st;
+      if (!st.speak) this.stopSpeaking();
+      instances.forEach((w) => w.render());
+      this.announce(st.speak ? this.s.speak_on : this.s.speak_off);
+      if (st.speak) {                               // turning it on reads the latest answer at once
+        const last = [...st.messages].reverse().find((m) => m.role === "bot" && m.data && m.data.answer);
+        if (last) this.speak(last.data.answer, last.data.language);
+      }
+      requestAnimationFrame(() => this.root.querySelector('[data-key="speak"]')?.focus());
+    }
+
+    speak(text, language) {
+      if (!this.canSpeak()) return;
+      const plain = String(text || "")
+        .replace(/\[(\d+)\]/g, "").replace(/https?:\/\/\S+/g, "")
+        .replace(/^\s*\|?\s*:?-{2,}.*$/gm, "").replace(/[|*#`_>]/g, " ")
+        .replace(/\s+/g, " ").trim().slice(0, 2500);
+      if (!plain) return;
+      const synth = window.speechSynthesis;
+      const lang = SPEECH_TAG[language] || SPEECH_TAG[this.language] || "en-IN";
+      const pieces = speechPieces(plain);
+      this.stopSpeaking();
+      this._speakTimer = setTimeout(() => {           // Chrome drops a speak() that follows cancel() at once
+        const voices = synth.getVoices();
+        const voice = voices.find((x) => x.lang === lang) || voices.find((x) => x.lang && x.lang.startsWith(lang.slice(0, 2)));
+        // keep every utterance referenced until it ends: Chrome can garbage-collect them and go silent mid-way
+        this._utterances = pieces.map((piece) => {
+          const u = new SpeechSynthesisUtterance(piece);
+          u.lang = lang;
+          if (voice) u.voice = voice;
+          return u;
+        });
+        const last = this._utterances[this._utterances.length - 1];
+        last.onend = last.onerror = () => { clearInterval(this._keepAlive); this._utterances = null; };
+        this._utterances.forEach((u) => synth.speak(u));
+        // Chrome's online voices stop after ~15 s unless nudged
+        clearInterval(this._keepAlive);
+        this._keepAlive = setInterval(() => {
+          if (!synth.speaking) { clearInterval(this._keepAlive); return; }
+          synth.pause(); synth.resume();
+        }, 10000);
+      }, 120);
+    }
+
+    stopSpeaking() {
+      clearTimeout(this._speakTimer);
+      clearInterval(this._keepAlive);
+      this._utterances = null;
+      if (this.canSpeak()) window.speechSynthesis.cancel();
+    }
+
+    micHtml() {
+      if (!this.voiceMode()) return "";
+      const s = this.s;
+      const rec = this.voice === "recording";
+      return `<button class="mic" type="button" data-act="mic" data-key="mic" aria-pressed="${rec}" ${this.voice === "transcribing" || this.busy ? "disabled" : ""}
+        aria-label="${esc(rec ? s.voice_stop : s.voice_start)}" title="${esc(rec ? s.voice_stop : s.voice_start)}">${rec ? ICON.stop : ICON.mic}</button>`;
     }
 
     // ---------- internals ----------
@@ -448,6 +640,7 @@
           <div class="head">
             <div class="titles"><h2 class="title" id="au-title">${esc(s.title)}</h2><p class="subtitle">${esc(s.subtitle || "")}</p></div>
             ${langs ? `<label class="sr" for="au-lang">${esc(s.language || "Language")}</label><select id="au-lang" data-key="lang">${langs}</select>` : ""}
+            ${this.canSpeak() ? `<button class="icon-btn" type="button" data-act="speak" data-key="speak" aria-pressed="${!!this.state.speak}" aria-label="${esc(this.state.speak ? s.speak_off : s.speak_on)}" title="${esc(this.state.speak ? s.speak_off : s.speak_on)}">${ICON.speaker}</button>` : ""}
             <button class="icon-btn" type="button" data-act="new" data-key="new" aria-label="${esc(s.new_chat || "New chat")}" title="${esc(s.new_chat || "New chat")}">${ICON.reset}</button>
             <button class="icon-btn" type="button" data-act="close" data-key="close" aria-label="${esc(s.close)}" title="${esc(s.close)}">${ICON.close}</button>
           </div>
@@ -455,6 +648,7 @@
           <form class="composer" data-act="submit">
             <label class="sr" for="au-input">${esc(s.placeholder)}</label>
             <textarea id="au-input" data-key="input" rows="1" maxlength="${this.cfg.limits?.max_chars || 1500}" placeholder="${esc(s.placeholder)}"></textarea>
+            ${this.micHtml()}
             <button class="send" type="submit" data-key="send" aria-label="${esc(s.send)}" ${this.busy ? "disabled" : ""}>${ICON.send}</button>
           </form>
           <p class="disclaimer">${esc(s.disclaimer || "")}</p>
@@ -537,6 +731,7 @@
         <form class="bar" role="search" data-act="submit">
           <label class="sr" for="au-q">${esc(s.placeholder)}</label>
           <input id="au-q" data-key="input" type="search" maxlength="${this.cfg.limits?.max_chars || 1500}" placeholder="${esc(s.placeholder)}" autocomplete="off">
+          ${this.micHtml()}
           <button class="send" type="submit" data-key="send" aria-label="${esc(s.send)}" ${this.busy ? "disabled" : ""}>${ICON.search}</button>
         </form>
         <div class="results" id="au-results" role="region" aria-label="${esc(s.title)}" ${showing ? "" : "hidden"}>
@@ -579,6 +774,8 @@
           if (act === "open") this.open();
           else if (act === "close") this.close();
           else if (act === "new") this.newChat();
+          else if (act === "mic") this.toggleVoice();
+          else if (act === "speak") this.toggleSpeak();
           else if (act === "j-back") { this.journey.step--; this.render(); this.focusFirst(".journey .chip"); }
           else if (act === "j-cancel") { this.journey = null; this.render(); }
           else if (act === "to-chat") { const chat = [...instances].find((w) => w.mode === "chat" && w.storeKey === this.storeKey); this.closeResults(); chat && chat.open(); }
@@ -617,5 +814,6 @@
 
   AUAssistant.version = VERSION;
   AUAssistant.markdown = markdown;            // exposed for tests
+  AUAssistant.speechPieces = speechPieces;
   customElements.define("au-assistant", AUAssistant);
 })();

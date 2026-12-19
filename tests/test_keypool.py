@@ -127,3 +127,16 @@ def test_call_with_keys_all_refused_raises_provider_error():
 
     with pytest.raises(ProviderError, match="no usable key"):
         call_with_keys(pool, fn, "embed", sleep=lambda s: None)
+
+
+def test_groq_limit_messages_mentioning_billing_are_limits_not_refusals():
+    from core.providers.keypool import is_rate_limit, key_refused
+    tpm = ("Error code: 413 - Request too large for model `openai/gpt-oss-20b` in organization `org_x` service tier "
+           "`on_demand` on tokens per minute (TPM): Limit 8000, Requested 9120, please reduce your message size and try "
+           "again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing")
+    tpd = ("Error code: 429 - Rate limit reached for model `openai/gpt-oss-120b` on tokens per day (TPD): Limit 200000, "
+           "Used 199500. Please try again in 7m12s. Upgrade at https://console.groq.com/settings/billing")
+    assert is_rate_limit(tpm) and key_refused(tpm) == ""
+    assert is_rate_limit(tpd) and key_refused(tpd) == ""
+    assert key_refused("403 PERMISSION_DENIED. The Gemini API free tier is not available for this project. "
+                       "Please set up billing") == "no billing on its project"

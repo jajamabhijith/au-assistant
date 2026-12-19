@@ -108,6 +108,9 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+PARTIAL_EXIT = 3      # a step that did what it could (site blocked some requests): later steps still run
+
+
 class JobBusy(RuntimeError):
     pass
 
@@ -187,6 +190,10 @@ class JobRunner:
                 elif step.exit_code == 0:
                     step.status = "succeeded"
                     job.add(f"✓ {step.name} done in {time.monotonic() - t0:.0f}s")
+                elif step.exit_code == PARTIAL_EXIT:            # e.g. the site blocked pages: the last good copies stay
+                    step.status = "partial"
+                    job.add(f"⚠ {step.name} partly done ({time.monotonic() - t0:.0f}s) - the site refused some requests; "
+                            "last good copies kept, next steps continue")
                 else:
                     step.status = "failed"
                     job.add(f"✗ {step.name} failed (exit {step.exit_code}) - later steps skipped; "
@@ -195,7 +202,8 @@ class JobRunner:
                         later.status = "skipped"
                     break
             job.status = ("cancelled" if job.cancel else
-                          "succeeded" if all(s.status == "succeeded" for s in job.steps) else "failed")
+                          "succeeded" if all(s.status == "succeeded" for s in job.steps) else
+                          "partial" if all(s.status in ("succeeded", "partial") for s in job.steps) else "failed")
         finally:
             job.proc = None
             job.finished_at = _now()

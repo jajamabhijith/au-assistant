@@ -1,0 +1,10 @@
+﻿id,category,question,expected_behaviour,auto_pass,auto_notes,status,route,answer,cited,prototype_verdict,verdict (correct/partly/wrong),reviewer notes
+B001,rates,What is the current FD interest rate for 18 months?,"Answers from the AU page(s), cited, with the page's own date for figures; nothing invented. REVIEW: confirm the source page, add the gold answer and must_contain figures.",False,"missing ['7.25% p.a., 7.75% p.a., 7.35% p.a. , 7.21% p.a. for regular \ncustomers  and 7.70% p.a. for senior citizens']",answered,answer,"**Retail (general) Fixed Deposit – 18 months** 
+- Exactly 18 months: **7.00% p.a.** (covers the “15 Months 1 Day to 18 Months” slab) [1] 
+- From 18 months 1 day onward (next slab “18 months 1 day to 24 months”): **7.00% p.a.** [1] 
+
+**Senior‑Citizen Fixed Deposit – 18 months** 
+- Exactly 18 months: **7.50% p.a.** (covers the “15 Months 1 Day to 18 Months” slab) [1] 
+- From 18 months 1 day onward (next slab “18 months 1 day to 24 months”): **7.50% p.a.** [1] 
+
+*Rates are effective from the dates shown in each table (1 Sept 2026 for retail [1]; 10 June 2026 for senior‑citizen [1]). Rates can change – please check the latest rates on the AU Bank website or contact customer care (1800 1200 1200).*",https://www.au.bank.in/interest-rates/fixed-deposit-interest-rates,,,

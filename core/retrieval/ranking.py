@@ -81,6 +81,24 @@ def names_product(chunk: dict, query: str) -> bool:
     return name_matches(product_name(chunk), query) or name_matches(slug, query)
 
 
+PLUS = re.compile(r"\+|\bplus\b", re.I)
+PLUS_MISMATCH = 0.4      # Dec 19 (B224/B225): "Zenith" was answered with Zenith+ fees - 'plus' is generic for matching
+
+
+def plus_mismatch(chunk: dict, query: str) -> bool:
+    """The chunk is the other '+'/'Plus' variant of the product the question names ('Zenith' vs 'Zenith+').
+    A question naming both ('Zenith and Zenith+') keeps both."""
+    slug = chunk.get("url", "").rstrip("/").rsplit("/", 1)[-1].replace("-", " ")
+    name = f"{product_name(chunk)} {slug}"
+    base = word_set(PLUS.sub(" ", name)) - GENERIC - FILLER
+    q_words = re.findall(r"[a-z0-9]+", query.lower())
+    if not base or not base <= set(q_words):
+        return False
+    if any(q_words.count(w) >= 2 for w in base):          # both variants named
+        return False
+    return bool(PLUS.search(name)) != bool(PLUS.search(query))
+
+
 def is_hub(chunk: dict, query_words: set[str]) -> bool:
     """The page's address names exactly the topic: '/fixed-deposits' for 'FD' (abbreviations already expanded)."""
     if chunk.get("content_type") in ("blog", "campaign", "legacy"):
@@ -146,6 +164,8 @@ def priority(chunk: dict, query: str, named_accounts: set[str] | frozenset = fro
     for p, ctype, boost in INTENT_BOOST:
         if chunk.get("content_type") == ctype and p.search(query):
             w *= boost
+    if plus_mismatch(chunk, query):
+        return w * PLUS_MISMATCH
     if names_product(chunk, query):
         w *= NAME_BOOST
     return w
@@ -174,8 +194,13 @@ def select(chunks: dict, fused: dict, query: str, k: int, named_accounts=frozens
     # Business pages answer a retail question with the wrong steps (Business app for 'update my mobile number',
     # current-account fee PDFs for 'NEFT charges'): left out when a retail chunk of the same type is there.
     retail_types = {chunks[c].get("content_type") for c in final if not is_business(chunks[c], query)}
+    # The question names one '+'/'Plus' variant and that variant is among the candidates -> the other variant is
+    # left out entirely (Dec 19 re-run, B224: ranking Zenith+ lower still let its fee answer 'Tell me about Zenith').
+    right_variant = any(names_product(chunks[c], query) and not plus_mismatch(chunks[c], query) for c in final)
     out, per_doc = [], {}
     for cid in sorted(final, key=lambda c: -final[c]):
+        if use_priority and right_variant and plus_mismatch(chunks[cid], query):
+            continue
         if use_priority and plain_types and is_variant_table(chunks[cid], query):
             continue
         if use_priority and is_business(chunks[cid], query) and chunks[cid].get("content_type") in retail_types:

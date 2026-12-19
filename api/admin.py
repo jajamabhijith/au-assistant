@@ -136,6 +136,8 @@ def make_admin_router() -> APIRouter:
         from core.answering.prompts import active_system_prompt
         out["prompt_version"] = active_system_prompt()[1]
         out["presets"] = PRESETS
+        sched = getattr(app.state, "scheduler", None)
+        out["schedule"] = sched.view() if sched else {"enabled": False}
         return out
 
     # ---------- crawl ----------

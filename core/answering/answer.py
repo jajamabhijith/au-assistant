@@ -91,6 +91,8 @@ def enough_evidence(sources: list[dict]) -> bool:
     if not sources:
         return False
     best = max((s.get("similarity") or 0.0 for s in sources), default=0.0)
+    if any(s.get("across_accounts") for s in sources):     # rows of >= 3 account tables matched the charge words
+        return True
     return best >= MIN_SIMILARITY or any(s.get("keyword_rank") for s in sources[:3])
 
 
@@ -217,10 +219,51 @@ def unsupported(answer_text: str, sources: list[dict], question: str) -> list[st
     return bad_phones + bad
 
 
+RATE_FIGURE = re.compile(r"(?<![\d.])(\d{1,2}\.\d{1,2})\s*%")
+
+
+def table_name(src: dict) -> str:
+    parts = [p.strip() for p in (src.get("heading") or "").split(" > ") if p.strip()]
+    return parts[-1] if parts else clean_title(src.get("title") or "")
+
+
+def date_mixups(answer_text: str, sources: list[dict]) -> list[dict]:
+    """Rates quoted from rate TABLES with different effective dates, where the answer does not give each table's own
+    date (Dec 19, B002: 7.90% senior 'effective 1 Sept' - the senior table is 10 June). A rate is tied to a table
+    only when no other quoted table has the same figure. [] when everything is fine."""
+    tables = [x for x in sources if x.get("kind") == "table" and x.get("content_type") in ("rates", "charges")
+              and x.get("effective_date")]
+    body = CITE.sub("", answer_text)
+    figures = list(dict.fromkeys(RATE_FIGURE.findall(body)))
+    used: dict[str, dict] = {}
+    for fig in figures:
+        holders = [t for t in tables if re.search(rf"(?<![\d.]){re.escape(fig)}(?!\d)", t.get("text", ""))]
+        if len({str(t["effective_date"]) for t in holders}) == 1:
+            t = holders[0]
+            used.setdefault(str(t["effective_date"]), {"date": str(t["effective_date"]), "table": table_name(t),
+                                                       "figures": []})["figures"].append(fig)
+    if len(used) < 2:
+        return []
+    said = dates_in(body)
+    return [u for d, u in sorted(used.items()) if d not in said]            # tables whose own date is missing
+
+
+def date_note(mixups: list[dict]) -> str:
+    """'7.90% is from "Senior Citizen FD rates" (effective 10 Jun 2026)' - for the retry and the repair."""
+    def nice(d: str) -> str:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
+            return d
+        x = date.fromisoformat(d)
+        return f"{x.day} {x:%b %Y}"                       # not %-d: Windows has no '-' flag
+    return "; ".join(f"{', '.join(f + '%' for f in m['figures'][:3])} from \"{m['table']}\" (effective {nice(m['date'])})"
+                     for m in mixups)
+
+
 # Page artefacts the model sometimes copies (Dec 17): Cloudflare's masked email "[email protected]" and our
 # internal source labels ("as per the table in S8") - removed in code, the prompt alone did not stop them.
 PROTECTED_EMAIL = re.compile(r"\[?\s*email\s*(?:&#160;|\s)*protected\s*\]?", re.I)
 LEAKED_LABEL = re.compile(r"\s*\(?\b(?:in|from|see|per|as per(?: the table in)?|source)\s+S[1-8]\b\)?", re.I)
+LABEL_LIST = re.compile(r"\s*\(?[^()\n,.]{0,25}?\bS[1-8](?:\s*(?:,|and|aur|&)\s*S[1-8]\b)+[^()\n,.]{0,30}\)?", re.I)
 BARE_LABEL = re.compile(r"(?<![\[\w-])S[1-8](?![\]\w-])")        # our labels are S1..S8 only
 
 
@@ -277,6 +320,9 @@ def scrub(text: str) -> str:
         if PROTECTED_EMAIL.search(line):
             line = PROTECTED_EMAIL.sub("the email address on the linked page", line)
         line = LEAKED_LABEL.sub("", line)
+        # a list of labels ('jaise S1, S2, S3 me dikhaya gaya hai' - B306) carries no meaning without the label: drop
+        # the whole parenthesis / list; a single bare label still becomes 'the source'
+        line = LABEL_LIST.sub("", line)
         line = BARE_LABEL.sub("the source", line)
         lines.append(line)
     return "\n".join(lines)

@@ -23,6 +23,14 @@ STRINGS = {
         "close": "Close",
         "placeholder": "Ask about accounts, FDs, cards, loans…",
         "send": "Send",
+        "voice_start": "Speak your question",
+        "voice_stop": "Stop recording",
+        "listening": "Listening… press the microphone again when you finish.",
+        "transcribing": "Converting your speech…",
+        "voice_error": "Sorry, I couldn't hear that. Please try again or type your question.",
+        "mic_denied": "Microphone access is blocked. Allow it in your browser settings, or type your question.",
+        "speak_on": "Read answers aloud",
+        "speak_off": "Stop reading answers aloud",
         "greeting": "Hi! I can answer questions about AU Small Finance Bank's products, rates and services, "
                     "using information from the bank's website.",
         "disclaimer": "AI answers from au.bank.in - check important details on the linked page. "
@@ -59,6 +67,14 @@ STRINGS = {
         "close": "बंद करें",
         "placeholder": "खाते, FD, कार्ड, लोन के बारे में पूछें…",
         "send": "भेजें",
+        "voice_start": "बोलकर पूछें",
+        "voice_stop": "रिकॉर्डिंग रोकें",
+        "listening": "सुन रहे हैं… बोलने के बाद माइक्रोफ़ोन फिर से दबाएँ।",
+        "transcribing": "आपकी आवाज़ को लिख रहे हैं…",
+        "voice_error": "माफ़ कीजिए, आवाज़ साफ़ नहीं सुनाई दी। फिर से कोशिश करें या टाइप करें।",
+        "mic_denied": "माइक्रोफ़ोन की अनुमति बंद है। ब्राउज़र सेटिंग में अनुमति दें, या सवाल टाइप करें।",
+        "speak_on": "जवाब सुनाएँ",
+        "speak_off": "जवाब सुनाना बंद करें",
         "greeting": "नमस्ते! मैं बैंक की वेबसाइट की जानकारी से AU स्मॉल फाइनेंस बैंक के प्रोडक्ट, दरों और सेवाओं के "
                     "बारे में सवालों के जवाब दे सकता हूँ।",
         "disclaimer": "AI जवाब au.bank.in से - ज़रूरी जानकारी दिए गए पेज पर जाँच लें। "
@@ -95,6 +111,14 @@ STRINGS = {
         "close": "Band karein",
         "placeholder": "Account, FD, card, loan ke baare mein poochhein…",
         "send": "Bhejein",
+        "voice_start": "Bolkar poochhein",
+        "voice_stop": "Recording rokein",
+        "listening": "Sun rahe hain… bolne ke baad mic dobara dabaayein.",
+        "transcribing": "Aapki awaaz likh rahe hain…",
+        "voice_error": "Maaf kijiye, awaaz saaf nahi suni. Dobara try karein ya type karein.",
+        "mic_denied": "Microphone ki permission band hai. Browser settings mein allow karein, ya sawaal type karein.",
+        "speak_on": "Jawab sunaayein",
+        "speak_off": "Jawab sunaana band karein",
         "greeting": "Namaste! Main bank ki website ki jaankari se AU Small Finance Bank ke products, rates aur "
                     "services ke sawaalon ka jawab de sakta hoon.",
         "disclaimer": "AI jawab au.bank.in se - zaroori details diye gaye page par check karein. "
@@ -229,7 +253,7 @@ JOURNEYS = {
 }
 
 
-def widget_config(language: str = "english", max_chars: int = 1500) -> dict:
+def widget_config(language: str = "english", max_chars: int = 1500, voice: bool = False) -> dict:
     lang = language if language in STRINGS else "english"
     return {
         "language": lang,
@@ -238,5 +262,6 @@ def widget_config(language: str = "english", max_chars: int = 1500) -> dict:
         "suggested": SUGGESTED[lang],
         "journeys": JOURNEYS[lang],
         "limits": {"max_chars": max_chars},
-        "features": {"voice": False, "feedback": True, "journeys": True},   # voice: Day 5
+        # voice: True = the server converts speech (Whisper); False = the widget uses the browser's own recognition if any
+        "features": {"voice": voice, "feedback": True, "journeys": True},
     }

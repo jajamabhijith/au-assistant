@@ -9,6 +9,7 @@ POST /v1/chat/stream     Server-Sent Events: 'step' events while the graph runs 
                          verify ...), then one 'answer' event with the full verified answer, then 'done'.
                          The answer text is sent only after the number/date check, never unverified.
 POST /v1/feedback        helpful yes/no + optional comment for an answer
+POST /v1/voice/transcribe  speech to text for the microphone (audio in, text out; audio not stored)
 GET  /v1/config          widget settings: interface text, suggested questions, guided journeys (per language)
 GET  /widget/...         the embeddable widget (au-assistant.js)
 GET  /demo/              a demo host page with the widget embedded
@@ -28,6 +29,7 @@ import mimetypes
 import os
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -50,6 +52,9 @@ for _ext, _type in ((".js", "text/javascript"), (".mjs", "text/javascript"), (".
                     (".html", "text/html"), (".svg", "image/svg+xml"), (".json", "application/json")):
     mimetypes.add_type(_type, _ext)
 MAX_CHARS = 1500            # same limit as the guard in core.assistant.understand
+MAX_AUDIO_BYTES = 2_000_000                   # ~1 minute of compressed speech
+VOICE_TIMEOUT_S = 30.0
+AUDIO_TYPES = {"audio/webm", "audio/ogg", "audio/mp4", "audio/m4a", "audio/mpeg", "audio/wav", "audio/x-wav", "audio/wave"}
 MAX_BODY_BYTES = 16_000
 ANSWER_TIMEOUT_S = float(__import__("os").environ.get("ANSWER_TIMEOUT_S", "45"))   # raise it on a free-tier LLM
 CACHEABLE = {"answered", "not_found", "greeting", "out_of_scope", "no_advice"}
@@ -102,17 +107,30 @@ class FeedbackRequest(BaseModel):
 
 
 # ---------------- the app ----------------
+def answer_threads() -> int:
+    """ANSWER_THREADS (default 64): answers in progress at once per server process. Each can hold a database
+    connection, so keep it below Postgres max_connections (100 by default) divided by the number of processes."""
+    try:
+        return max(4, min(int(os.environ.get("ANSWER_THREADS", "64")), 256))
+    except ValueError:
+        return 64
+
+
 def create_app(settings=None, assistant=None, store=None, cache=None, limiter=None, db_connect=None,
-               jobs=None) -> FastAPI:
+               jobs=None, stt=None) -> FastAPI:
     """Dependencies can be passed in (tests); otherwise they are built from the settings at start-up."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        nonlocal settings, assistant, store, cache, limiter, db_connect, jobs
+        nonlocal settings, assistant, store, cache, limiter, db_connect, jobs, stt
         if settings is None:
             from core.config import load_settings
             settings = load_settings()
         app.state.log = setup_logging(settings.log_level)
+        # Dec 19 load test: answers run in threads (asyncio.to_thread) that mostly WAIT on the model's API; Python's
+        # default pool is only CPU cores + 4 threads, which capped a 2-core server at ~5 answers/s.
+        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=answer_threads(),
+                                                                           thread_name_prefix="answer"))
         if assistant is None:
             from core.assistant.pipeline import Assistant
             from core.db import apply_schema, connect
@@ -127,6 +145,13 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
             cache, limiter = cache or c, limiter or lim
         app.state.settings, app.state.assistant, app.state.store = settings, assistant, store
         app.state.cache, app.state.limiter = cache, limiter
+        if stt is None and getattr(settings, "stt_provider", ""):
+            try:
+                from core.providers import make_speech
+                stt = make_speech(settings)
+            except Exception as e:                                       # no voice is better than no API
+                log_event(app.state.log, "voice_unavailable", error=str(e)[:160])
+        app.state.stt = stt
         if db_connect is None and getattr(settings, "database_url", None):
             from core.db import connect as _connect
             db_connect = lambda: _connect(settings)                     # noqa: E731
@@ -142,8 +167,15 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
             log_event(app.state.log, "admin_job_done", job=job.id, preset=job.preset, status=job.status)
         app.state.jobs = jobs or make_runner(settings, on_finish=job_done)
         app.state.security = SecurityMonitor(db_connect, os.environ.get("SECURITY_WEBHOOK_URL") or None, app.state.log)
-        log_event(app.state.log, "startup", env=settings.env, redis=bool(settings.redis_url))
+        from api.scheduler import from_env
+        app.state.scheduler = from_env(app.state.jobs, os.environ, app.state.log) if db_connect is not None else None
+        if app.state.scheduler:                                         # daily refresh (REFRESH_DAILY_AT)
+            app.state.scheduler.start()
+        log_event(app.state.log, "startup", env=settings.env, redis=bool(settings.redis_url),
+                  daily_refresh=app.state.scheduler.view()["daily_at"] if app.state.scheduler else None)
         yield
+        if app.state.scheduler:
+            app.state.scheduler.stop()
 
     app = FastAPI(title="AU Bank website assistant API", version="1.0",
                   description="Grounded answers about AU Small Finance Bank from its public website, with sources.",
@@ -156,7 +188,8 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
     async def basics(request: Request, call_next):
         rid = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:16]
         request.state.rid, t0 = rid, time.monotonic()
-        if int(request.headers.get("content-length") or 0) > MAX_BODY_BYTES:
+        limit = MAX_AUDIO_BYTES if request.url.path == "/v1/voice/transcribe" else MAX_BODY_BYTES   # audio: its own cap
+        if int(request.headers.get("content-length") or 0) > limit:
             return JSONResponse({"error": "request too large", "request_id": rid}, 413, {"X-Request-ID": rid})
         try:
             response = await call_next(request)
@@ -179,6 +212,8 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
         return fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown")
 
     def check_rate(request: Request) -> None:
+        if getattr(request.app.state.settings, "llm_provider", "") == "stub":   # load test: one client = many users
+            return
         ok, wait = request.app.state.limiter.allow(client_id(request))
         if not ok:
             request.app.state.security.record("rate_limit", client_id(request), detail=f"wait {wait}s")
@@ -343,10 +378,41 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
         log_event(app.state.log, "feedback", message_id=req.message_id, helpful=req.helpful)
         return {"ok": True}
 
+    @app.post("/v1/voice/transcribe", tags=["voice"])
+    async def transcribe(request: Request, language: Literal["english", "hindi", "hinglish"] = "english"):
+        """Speech to text for the widget's microphone. Body: the recorded audio itself (at most 2 MB, about a
+        minute), Content-Type audio/webm, ogg, mp4, mpeg or wav. The audio is not stored; the text comes back and
+        the widget sends it to /v1/chat like typed text (where personal data is masked as usual)."""
+        check_rate(request)
+        stt_ = request.app.state.stt
+        if stt_ is None:
+            raise HTTPException(503, detail="Voice input is not available - please type your question.")
+        mime = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+        if mime not in AUDIO_TYPES:
+            raise HTTPException(415, detail="Send the recording as audio/webm, ogg, mp4, mpeg or wav.")
+        audio = bytearray()
+        async for part in request.stream():
+            audio += part
+            if len(audio) > MAX_AUDIO_BYTES:
+                raise HTTPException(413, detail="The recording is too long - please keep it under a minute.")
+        if len(audio) < 1000:
+            raise HTTPException(400, detail="The recording is empty - please try again.")
+        t0 = time.monotonic()
+        try:
+            text = await asyncio.wait_for(asyncio.to_thread(stt_.transcribe, bytes(audio), mime, language),
+                                          timeout=VOICE_TIMEOUT_S)
+        except Exception as e:
+            log_event(app.state.log, "voice_failed", error=f"{type(e).__name__}: {str(e)[:120]}", bytes=len(audio))
+            raise HTTPException(502, detail="Couldn't convert the speech - please try again or type.") from None
+        log_event(app.state.log, "voice", bytes=len(audio), chars=len(text), language=language,
+                  ms=int((time.monotonic() - t0) * 1000))                    # never the text itself
+        return {"text": text[:MAX_CHARS]}
+
     @app.get("/v1/config", tags=["widget"])
-    async def config(language: Literal["english", "hindi", "hinglish"] = "english"):
+    async def config(request: Request, language: Literal["english", "hindi", "hinglish"] = "english"):
         """Widget settings for one interface language: text, suggested questions, guided journeys, limits."""
-        return JSONResponse(widget_config(language, MAX_CHARS), headers={"Cache-Control": "public, max-age=300"})
+        voice = getattr(request.app.state, "stt", None) is not None
+        return JSONResponse(widget_config(language, MAX_CHARS, voice), headers={"Cache-Control": "public, max-age=300"})
 
     @app.get("/health", tags=["ops"])
     async def health():

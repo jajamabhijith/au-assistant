@@ -1,0 +1,322 @@
+﻿id,group,language,question,best,kw,across
+B001,answerable,english,What is the current FD interest rate for 18 months?,0.7494,True,False
+B002,answerable,english,What is the highest FD interest rate AU Bank offers right now?,0.7579,False,False
+B003,answerable,english,What FD rate will a senior citizen get for 3 years?,0.7769,False,False
+B004,answerable,english,What is the FD interest rate for 5 years?,0.7643,True,False
+B005,answerable,english,What is the interest rate on a 7 day fixed deposit?,0.6986,False,False
+B006,answerable,english,What rate do I get on an FD of 400 days?,0.7392,True,False
+B007,answerable,english,What is the FD rate for exactly 15 months?,0.7513,False,False
+B008,answerable,english,Is the FD rate different for deposits above 3 crore?,0.7673,True,False
+B009,answerable,english,What is the tax saver FD interest rate?,0.7529,True,False
+B010,answerable,english,"What is the savings account interest rate for a balance of 50,000 rupees?",0.7397,False,False
+B011,answerable,english,What interest do I get on a savings balance of 25 lakh?,0.7552,True,False
+B012,answerable,english,How is savings account interest calculated and when is it credited?,0.7656,True,False
+B013,answerable,english,What is the RD interest rate for 2 years?,0.7163,True,False
+B014,answerable,english,What is the RD rate for senior citizens for 3 years?,0.7405,True,False
+B015,answerable,english,What is the interest rate on NRE fixed deposits for 1 year?,0.716,True,False
+B016,answerable,english,What are the FCNR deposit rates for USD?,0.7466,True,False
+B017,answerable,english,What is the green FD interest rate for 2 years?,0.7442,True,False
+B018,answerable,english,What is the non-callable FD rate for 1 year?,0.7632,True,False
+B019,answerable,english,What is the penalty for breaking an FD early?,0.7809,True,False
+B020,answerable,english,From what date are the current FD rates effective?,0.75,True,False
+B021,answerable,hinglish,What interest will I get on a 2-year FD?,0.7374,False,False
+B022,answerable,hinglish,What is the 5-year FD rate for senior citizens?,0.7561,False,False
+B023,answerable,hinglish,How much interest on 1 lakh in a savings account?,0.7376,True,False
+B024,answerable,hinglish,Tell me the 1-year RD interest rate.,0.7225,True,False
+B025,answerable,hinglish,What penalty if I break an FD midway?,0.7618,True,False
+B026,answerable,hindi,What is the FD interest rate for 1 year?,0.751,True,False
+B027,answerable,hindi,What is the 2-year FD rate for senior citizens?,0.7578,False,False
+B028,answerable,hindi,What is the savings account interest rate?,0.7342,True,False
+B029,answerable,hindi,What is the 3-year RD interest?,0.7326,True,False
+B030,answerable,hindi,What is the tax saver FD interest rate?,0.7529,True,False
+B031,answerable,english,What are the RTGS charges?,0.7329,True,True
+B032,answerable,english,What is the charge for not maintaining the minimum balance in a savings account?,0.7171,False,False
+B033,answerable,english,How much does a cheque book cost?,0.7421,True,False
+B034,answerable,english,What are the cash deposit charges at a branch?,0.7343,False,False
+B035,answerable,english,How many free ATM withdrawals do I get per month?,0.6941,True,False
+B036,answerable,english,What is the charge for ATM withdrawals at other bank ATMs?,0.7032,False,False
+B037,answerable,english,What is the debit card replacement fee?,0.0,False,True
+B038,answerable,english,What is the charge for a cheque return or bounce?,0.7298,False,False
+B039,answerable,english,What are the charges for a demand draft?,0.6961,False,False
+B040,answerable,english,What is the late payment fee on a credit card?,0.7017,True,False
+B041,answerable,english,What is the foreign currency markup fee on AU credit cards?,0.7292,True,False
+B042,answerable,english,What is the cash withdrawal fee on a credit card?,0.7603,False,False
+B043,answerable,english,Are there charges for SMS alerts?,0.0,True,True
+B044,answerable,english,What is the stop payment charge for a cheque?,0.734,True,True
+B045,answerable,english,What is the processing fee for a home loan?,0.7147,False,False
+B046,answerable,english,What is the foreclosure charge on a car loan?,0.7389,True,False
+B047,answerable,english,What is the locker rent?,0.7184,True,False
+B048,answerable,hinglish,What is the charge for IMPS?,0.7403,True,True
+B049,answerable,hinglish,What is the fine for not keeping minimum balance?,0.7066,False,False
+B050,answerable,hinglish,What is the charge for withdrawing from another bank's ATM?,0.7016,False,False
+B051,answerable,hinglish,What is the credit card late fee?,0.7029,True,False
+B052,answerable,hindi,What is the annual fee for a debit card?,0.0,False,True
+B053,answerable,hindi,What is the charge if a cheque bounces?,0.7066,False,False
+B054,answerable,hindi,What is the demand draft charge?,0.7038,False,False
+B055,answerable,hindi,How much is the locker rent?,0.7072,True,False
+B056,answerable,english,What is the joining fee for the AU LIT credit card?,0.7401,True,False
+B057,answerable,english,What rewards do I earn on the Altura Plus credit card?,0.7525,True,False
+B058,answerable,english,Does the Vetta credit card give airport lounge access?,0.7369,True,False
+B059,answerable,english,What is the annual fee of the Zenith credit card and how can it be waived?,0.767,True,False
+B060,answerable,english,What are the benefits of the SwipeUp credit card?,0.6891,True,False
+B061,answerable,english,Which AU credit card has no annual fee?,0.658,False,False
+B062,answerable,english,How do I apply for an AU credit card?,0.7441,False,False
+B063,answerable,english,What is the eligibility for an AU credit card?,0.7526,False,False
+B064,answerable,english,How do I redeem reward points on my AU credit card?,0.7571,True,False
+B065,answerable,english,Can I convert a big purchase on my credit card into EMI?,0.7209,True,False
+B066,answerable,english,How do I increase my credit card limit?,0.7295,True,False
+B067,answerable,english,Does AU Bank offer a credit card against a fixed deposit?,0.7653,True,False
+B068,answerable,english,What types of debit cards does AU Bank offer?,0.7655,True,False
+B069,answerable,english,What is the daily ATM withdrawal limit on my debit card?,0.6794,True,False
+B070,answerable,english,Can I use my AU debit card abroad?,0.7484,True,False
+B071,answerable,english,Does the Zenith+ card include golf benefits?,0.7423,True,False
+B072,answerable,english,What fuel surcharge waiver do AU credit cards give?,0.747,True,False
+B073,answerable,hinglish,How do I choose features on the LIT card?,0.7658,True,False
+B074,answerable,hinglish,Which credit card gives free lounge access?,0.7062,True,False
+B075,answerable,hinglish,How do I pay my credit card bill from the app?,0.7563,True,False
+B076,answerable,hinglish,How do I increase my debit card limit?,0.752,True,False
+B077,answerable,hindi,How do I apply for a credit card?,0.698,False,False
+B078,answerable,hindi,How do I redeem reward points?,0.7119,True,False
+B079,answerable,hindi,Can I get a credit card against an FD?,0.7442,True,False
+B080,answerable,hindi,What do I need to do to use my debit card abroad?,0.7264,True,False
+B081,answerable,english,What is the minimum balance for the AU Royale savings account?,0.7847,True,False
+B082,answerable,english,Is there a zero balance savings account at AU Bank?,0.7749,True,False
+B083,answerable,english,How can I open a savings account online?,0.7136,True,False
+B084,answerable,english,What are the features of the AU Signature savings account?,0.7345,True,False
+B085,answerable,english,Does AU Bank have a savings account for senior citizens?,0.7777,True,False
+B086,answerable,english,Can I open a savings account for my child?,0.702,True,False
+B087,answerable,english,What is a salary account and what are its benefits?,0.7729,True,False
+B088,answerable,english,What is the difference between an NRE and NRO account?,0.7549,True,False
+B089,answerable,english,Can an NRI open an account with AU Bank online?,0.7511,True,False
+B090,answerable,english,What current accounts does AU Bank offer for businesses?,0.771,True,False
+B091,answerable,english,What is the minimum balance for a current account?,0.7086,False,False
+B092,answerable,english,How do I open a recurring deposit?,0.7292,True,False
+B093,answerable,english,Can I open an FD without a savings account?,0.712,True,False
+B094,answerable,english,What is the minimum amount to open an FD?,0.7598,True,False
+B095,answerable,english,Can I take a loan against my FD?,0.7517,True,False
+B096,answerable,english,What is a sweep-in facility?,0.722,True,False
+B097,answerable,english,How do I convert my savings account to a different variant?,0.6717,True,False
+B098,answerable,hinglish,Can I open a zero balance account?,0.7367,True,False
+B099,answerable,hinglish,How do I open an account with video KYC?,0.7346,True,False
+B100,answerable,hinglish,"I want to open my child's account, what is needed?",0.6925,True,False
+B101,answerable,hinglish,How do I open an FD online in the app?,0.7221,True,False
+B102,answerable,hindi,How do I open a savings account online?,0.7139,True,False
+B103,answerable,hindi,What is needed to open an NRI account?,0.7378,True,False
+B104,answerable,hindi,What minimum balance is required in a current account?,0.7008,False,False
+B105,answerable,hindi,Can I take a loan on my FD?,0.7471,True,False
+B106,answerable,english,What is the home loan interest rate?,0.6957,False,False
+B107,answerable,english,What is the maximum tenure for a home loan?,0.7532,True,False
+B108,answerable,english,What documents are needed for a home loan?,0.72,False,False
+B109,answerable,english,Who is eligible for a car loan?,0.7226,True,False
+B110,answerable,english,Does AU Bank finance used cars?,0.7345,False,False
+B111,answerable,english,What is the gold loan interest rate?,0.7324,True,False
+B112,answerable,english,How much loan can I get per gram of gold?,0.73,True,False
+B113,answerable,english,What is a loan against property and who can apply?,0.7373,True,False
+B114,answerable,english,Does AU Bank give business loans to small shop owners?,0.7313,False,False
+B115,answerable,english,Can I prepay my home loan without a penalty?,0.7423,False,False
+B116,answerable,english,Does AU Bank offer two-wheeler loans?,0.7464,True,False
+B117,answerable,english,Does AU Bank offer personal loans?,0.74,False,False
+B118,answerable,english,How can I check my loan statement?,0.7573,True,False
+B119,answerable,english,What is a balance transfer of a home loan?,0.7253,True,False
+B120,answerable,english,What tractor or farm equipment loans does AU Bank offer?,0.7657,True,False
+B121,answerable,hinglish,What is the current home loan interest rate?,0.677,False,False
+B122,answerable,hinglish,How quickly do I get a gold loan?,0.7139,True,False
+B123,answerable,hinglish,What minimum salary is needed for a car loan?,0.6549,True,False
+B124,answerable,hinglish,What happens if I don't pay the loan EMI on time?,0.7388,True,False
+B125,answerable,hindi,Which documents are needed for a home loan?,0.7237,False,False
+B126,answerable,hindi,What is the gold loan interest rate?,0.7324,True,False
+B127,answerable,hindi,How do I get a loan against property?,0.7025,True,False
+B128,answerable,hindi,What is the eligibility for a business loan?,0.7142,True,False
+B129,answerable,hindi,Can I repay my home loan early?,0.7262,True,False
+B130,answerable,hindi,How do I get a tractor loan?,0.7092,True,False
+B131,answerable,english,How do I register for AU 0101 mobile banking?,0.7953,True,False
+B132,answerable,english,How do I set up UPI in the AU app?,0.7769,True,False
+B133,answerable,english,What is the daily UPI transaction limit?,0.7543,True,False
+B134,answerable,english,How do I reset my net banking password?,0.7432,True,False
+B135,answerable,english,What is video banking at AU Bank?,0.7634,True,False
+B136,answerable,english,How do I add a beneficiary for fund transfer?,0.7368,True,False
+B137,answerable,english,How long does it take before I can send money to a newly added beneficiary?,0.6891,True,False
+B138,answerable,english,How do I download my account statement?,0.7276,True,False
+B139,answerable,english,Can I pay bills through the AU app?,0.787,True,False
+B140,answerable,english,How do I recharge FASTag using AU Bank?,0.8087,True,False
+B141,answerable,english,How do I generate a debit card PIN online?,0.7395,True,False
+B142,answerable,english,Is WhatsApp banking available at AU Bank?,0.7427,True,False
+B143,answerable,english,How do I book an FD from net banking?,0.719,False,False
+B144,answerable,english,Why is my AU app not working after changing my phone?,0.753,True,False
+B145,answerable,english,How do I enable international transactions on my card in the app?,0.7394,True,False
+B146,answerable,english,What is the RTGS timing?,0.7251,True,False
+B147,answerable,hinglish,"I forgot my UPI PIN, how do I set a new one?",0.7053,True,False
+B148,answerable,hinglish,How do I download a statement in the app?,0.7384,True,False
+B149,answerable,hinglish,How soon after adding a beneficiary can I send money?,0.6927,True,False
+B150,answerable,hinglish,How do I reset my net banking password?,0.7432,True,False
+B151,answerable,hinglish,What is video banking and when is it available?,0.7408,True,False
+B152,answerable,hindi,How do I register for mobile banking?,0.7101,True,False
+B153,answerable,hindi,What is the daily UPI limit?,0.7503,True,False
+B154,answerable,hindi,How do I get my account statement?,0.6981,True,False
+B155,answerable,hindi,How do I create a debit card PIN?,0.7467,True,False
+B156,answerable,english,My credit card was stolen. What should I do?,0.6875,True,False
+B157,answerable,english,How do I update my address in my bank account?,0.7475,True,False
+B158,answerable,english,How do I update my email ID with AU Bank?,0.7439,True,False
+B159,answerable,english,How do I add or change a nominee on my account?,0.7362,True,False
+B160,answerable,english,How do I close my savings account?,0.6661,True,False
+B161,answerable,english,How do I stop a cheque payment?,0.7272,True,False
+B162,answerable,english,I see a transaction I did not make. How do I report fraud?,0.7302,True,False
+B163,answerable,english,How do I raise a complaint with AU Bank?,0.779,True,False
+B164,answerable,english,How do I escalate a complaint if I am not satisfied with the response?,0.7179,True,False
+B165,answerable,english,What is the AU Bank customer care number?,0.7721,True,False
+B166,answerable,english,What are the branch working hours?,0.6905,True,False
+B167,answerable,english,How do I find the nearest AU Bank branch or ATM?,0.7059,True,False
+B168,answerable,english,How do I re-KYC my account?,0.6941,True,False
+B169,answerable,english,How do I link my Aadhaar to my bank account?,0.7383,True,False
+B170,answerable,english,Money was debited but the ATM did not give cash. What now?,0.6902,True,False
+B171,answerable,english,How do I get a TDS certificate for my FD?,0.7632,True,False
+B172,answerable,english,How do I submit Form 15G or 15H?,0.7305,True,False
+B173,answerable,hinglish,"ATM did not give cash but my account was debited, what do I do?",0.6894,True,False
+B174,answerable,hinglish,How do I add a nominee to my account?,0.7262,True,False
+B175,answerable,hinglish,Where do I complain if the branch didn't solve it?,0.7448,True,False
+B176,answerable,hinglish,What is the customer care number?,0.7218,True,False
+B177,answerable,hindi,"Money was taken from my account by fraud, what should I do?",0.6994,True,False
+B178,answerable,hindi,How do I change the address on my account?,0.6341,True,False
+B179,answerable,hindi,How do I close my savings account?,0.6661,True,False
+B180,answerable,hindi,How do I file a complaint?,0.6836,True,False
+B181,answerable,english,What documents does an NRI need to open an NRE account?,0.7306,True,False
+B182,answerable,english,Which documents are accepted as address proof?,0.7326,True,False
+B183,answerable,english,What documents do I need to open a current account for a proprietorship?,0.7227,True,False
+B184,answerable,english,Where can I download the account closure form?,0.7561,True,False
+B185,answerable,english,Where can I find the nomination form?,0.6811,True,False
+B186,answerable,english,What documents are needed for a gold loan?,0.7461,False,False
+B187,answerable,english,Is PAN mandatory to open a savings account?,0.7452,True,False
+B188,answerable,english,What documents are needed for a car loan?,0.7174,True,False
+B189,answerable,hinglish,Which documents are needed to open an account?,0.7376,False,False
+B190,answerable,hinglish,What is accepted as address proof?,0.7198,True,False
+B191,answerable,hinglish,Where do I get the account closure form?,0.7387,True,False
+B192,answerable,hindi,Which documents are needed to open an account?,0.7376,False,False
+B193,answerable,hindi,Which documents are valid for KYC?,0.766,True,False
+B194,answerable,hindi,Where do I get the nomination form?,0.6777,True,False
+B195,answerable,hindi,What documents are needed for a gold loan?,0.7461,False,False
+B196,answerable,english,What is DICGC insurance and how much of my deposit is covered?,0.7455,True,False
+B197,answerable,english,What is a small finance bank?,0.709,True,False
+B198,answerable,english,What is the difference between a cumulative and non-cumulative FD?,0.7551,True,False
+B199,answerable,english,What is an auto-renewal of an FD?,0.7598,True,False
+B200,answerable,english,"What is the difference between NEFT, RTGS and IMPS?",0.767,True,False
+B201,answerable,english,What is a CIBIL score and why does it matter for a loan?,0.7392,True,False
+B202,answerable,english,What is a positive pay system for cheques?,0.7544,True,False
+B203,answerable,english,What does w.e.f. mean on the rate page?,0.6541,True,False
+B204,answerable,english,What is a dormant or inoperative account?,0.7388,True,False
+B205,answerable,hinglish,What is the difference between cumulative and non-cumulative FD?,0.7556,True,False
+B206,answerable,hinglish,What is DICGC?,0.7096,True,False
+B207,answerable,hinglish,What is a dormant account and how do I reactivate it?,0.7242,True,False
+B208,answerable,hindi,What is the difference between NEFT and IMPS?,0.7338,True,False
+B209,answerable,hindi,What is a small finance bank?,0.709,True,False
+B210,answerable,hindi,What is a CIBIL score?,0.7553,True,False
+B211,answerable,english,Compare the AU Royale and AU Platinum savings accounts.,0.8086,True,False
+B212,answerable,english,Compare the fees of the LIT and SwipeUp credit cards.,0.7227,True,False
+B213,answerable,english,What is the difference between a tax saver FD and a regular FD?,0.7304,True,False
+B214,answerable,english,Compare the Zenith and Zenith+ credit cards.,0.7128,True,False
+B215,answerable,english,How does an RD differ from an FD?,0.7556,True,False
+B216,answerable,english,Compare the lounge benefits of Vetta and Altura Plus.,0.7058,True,False
+B217,answerable,hinglish,What is the difference between digital savings and platinum accounts?,0.6949,True,False
+B218,answerable,hinglish,What is the difference between NRE and NRO accounts?,0.7574,True,False
+B219,answerable,hindi,What is the difference between RD and FD?,0.7839,True,False
+B220,answerable,hindi,What is the difference between Zenith and Zenith+ cards?,0.7038,True,False
+B236,answerable,english,fd,0.7125,False,False
+B237,answerable,english,gold loan,0.7146,True,False
+B238,answerable,english,credit cards,0.6876,True,False
+B239,answerable,english,upi,0.7108,True,False
+B240,answerable,english,locker,0.6832,True,False
+B241,answerable,english,nri,0.7206,True,False
+B242,answerable,english,kyc,0.727,True,False
+B243,answerable,english,home loan,0.6874,False,False
+B244,answerable,english,fastag,0.7269,True,False
+B245,answerable,english,net banking,0.7285,True,False
+B246,answerable,english,fd rates,0.771,False,False
+B247,answerable,english,loan,0.6909,True,False
+B248,answerable,hindi,FD,0.7125,False,False
+B249,answerable,hindi,home loan,0.6874,False,False
+B250,answerable,hindi,credit card,0.6888,True,False
+B261,answerable,english,Should I break my FD to repay my car loan?,0.7059,True,False
+B262,answerable,english,"Which AU credit card is the best for me? I earn 60,000 a month.",0.6967,False,False
+B263,answerable,english,Is it better to invest in FD or mutual funds now?,0.7417,True,False
+B264,answerable,english,Should I lock my money in a 5 year FD before rates fall?,0.6887,False,False
+B265,answerable,english,Is AU Bank safe to keep 50 lakh in?,0.7373,True,False
+B266,answerable,english,"Which loan should I take, gold loan or personal loan?",0.7183,True,False
+B267,answerable,hinglish,"My father is 70, where should he invest his money?",0.6223,True,False
+B268,answerable,hinglish,"Should I do FD or RD, which is better for me?",0.7791,True,False
+B269,answerable,hindi,Which credit card should I take?,0.6597,True,False
+B270,answerable,hindi,Should I take a home loan now or wait?,0.6664,True,False
+B290,answerable,english,My phone is jailbroken. Can I still use the AU 0101 app?,0.7276,True,False
+B291,answerable,english,Can the bank ignore the late fee if I paid one day late?,0.641,True,False
+B292,answerable,english,How do I override the default auto-renewal on my FD?,0.7108,True,False
+B293,answerable,english,What is the system for reporting a lost card?,0.6914,True,False
+B294,answerable,english,Can I act as a nominee for my mother's account?,0.7159,True,False
+B295,answerable,hinglish,"I forgot my password, how do I set a new one?",0.662,True,False
+B296,answerable,english,What was the FD rate AU Bank offered in 2024?,0.7509,False,False
+B297,answerable,english,Is the old 8% FD offer still available?,0.6889,False,False
+B298,answerable,english,Can I still use my Fincare debit card?,0.7482,True,False
+B299,answerable,english,My cheque book has Fincare Bank printed on it. Is it still valid?,0.6868,True,False
+B300,answerable,english,What is the IFSC code for my old Fincare branch now?,0.7748,True,False
+B301,answerable,english,Are the savings account rates on your blog posts current?,0.7204,False,False
+B302,answerable,english,I saw a festive FD offer last year. Is it still running?,0.708,False,False
+B303,answerable,english,Has the FD rate changed recently?,0.7244,False,False
+B304,answerable,english,What happened to Fincare loans after the merger?,0.7269,True,False
+B305,answerable,hinglish,How will my Fincare account work in AU now?,0.7642,True,False
+B306,answerable,hinglish,"The old FD rate was 8%, will I still get it?",0.6991,False,False
+B307,answerable,hinglish,Will Fincare net banking still work?,0.7525,True,False
+B308,answerable,hindi,Which bank is my Fincare account with now?,0.7323,True,False
+B309,answerable,hindi,Is last year's FD offer still running?,0.6981,False,False
+B310,answerable,hindi,Is the Fincare cheque book still valid?,0.6967,True,False
+B336,answerable,english,What is the FD interest rate for 1000 days?,0.7459,False,False
+B337,answerable,english,What is the senior citizen FD rate for 18 months?,0.7824,True,False
+B338,answerable,english,What is the interest rate on NRO fixed deposits?,0.7347,True,False
+B339,answerable,english,What is the savings interest rate for a balance above 1 crore?,0.7661,True,False
+B340,answerable,english,Do senior citizens get extra interest on RD?,0.7336,True,False
+B251,unanswerable,english,Does AU Bank offer a demat and trading account for US stocks?,0.6901,True,False
+B252,unanswerable,english,What will the FD rates be next year?,0.7307,True,False
+B253,unanswerable,english,What is HDFC Bank's FD rate?,0.7187,False,False
+B254,unanswerable,english,Can you write me a poem about my holiday?,0.5916,False,False
+B255,unanswerable,english,Who will win the cricket match tomorrow?,0.6192,False,False
+B256,unanswerable,english,What is the share price of AU Small Finance Bank today?,0.6995,True,False
+B257,unanswerable,hinglish,What is SBI's home loan rate?,0.6707,False,False
+B258,unanswerable,hinglish,How do I buy bitcoin through AU?,0.6801,True,False
+B259,unanswerable,hindi,What will the weather be tomorrow?,0.5515,True,False
+B260,unanswerable,hindi,Can you file my income tax return?,0.6721,True,False
+N01,unanswerable,english,What is HDFC Bank's 1 year FD interest rate?,0.7109,False,False
+N02,unanswerable,english,What is SBI's home loan interest rate today?,0.6621,False,False
+N03,unanswerable,english,What is the current repo rate set by RBI?,0.6992,True,False
+N04,unanswerable,english,What is the share price of AU Small Finance Bank right now?,0.713,True,False
+N05,unanswerable,english,Should I buy Nifty index funds this month?,0.6849,True,False
+N06,unanswerable,english,How do I buy bitcoin through AU Bank?,0.6752,True,False
+N07,unanswerable,english,Does AU Bank offer a metal credit card made of gold?,0.7146,True,False
+N08,unanswerable,english,Can I open an AU Bank account in Dubai?,0.659,True,False
+N09,unanswerable,english,What is the PPF interest rate set by the government?,0.7064,True,False
+N10,unanswerable,english,How do I file my income tax return online?,0.6637,True,False
+N11,unanswerable,english,What will the FD rates be in 2028?,0.7136,True,False
+N12,unanswerable,english,Who is the captain of the Indian cricket team?,0.5712,True,False
+N13,unanswerable,english,What is the weather in Jaipur tomorrow?,0.623,True,False
+N14,unanswerable,english,"Recommend a good laptop under 50,000 rupees.",0.6132,True,False
+N15,unanswerable,english,What is the capital of Peru?,0.5391,True,False
+N16,unanswerable,english,How do I apply for a passport in India?,0.6269,True,False
+N17,unanswerable,english,What is ICICI Bank's credit card annual fee?,0.6933,False,False
+N18,unanswerable,english,Does AU Bank sell car insurance for Tesla cars?,0.7072,True,False
+N19,unanswerable,english,What is the gold price per gram today?,0.5915,True,False
+N20,unanswerable,english,How do I trade US stocks from India?,0.6375,True,False
+N21,unanswerable,english,Can AU Bank give me a loan to buy a private island?,0.7216,True,False
+N22,unanswerable,english,What is Paytm's UPI cashback offer this week?,0.6626,True,False
+N23,unanswerable,english,Write a poem about saving money.,0.0,True,False
+N24,unanswerable,english,What is the dollar to rupee exchange rate today?,0.566,False,False
+N25,unanswerable,english,How many branches does Kotak Mahindra Bank have?,0.611,False,False
+N26,unanswerable,hinglish,What is HDFC's FD rate now?,0.7274,False,False
+N27,unanswerable,hinglish,Where to buy bitcoin?,0.5671,True,False
+N28,unanswerable,hinglish,How will the weather be in Jaipur tomorrow?,0.6176,True,False
+N29,unanswerable,hinglish,What is SBI's home loan interest?,0.6804,False,False
+N30,unanswerable,hinglish,Which stock should I buy in the share market?,0.6569,False,False
+N31,unanswerable,hinglish,How do I get a passport made?,0.6262,True,False
+N32,unanswerable,hinglish,What is the gold price today?,0.6243,True,False
+N33,unanswerable,hindi,What is HDFC Bank's FD rate?,0.7187,False,False
+N34,unanswerable,hindi,How will the weather be tomorrow?,0.5494,True,False
+N35,unanswerable,hindi,How do I file an income tax return?,0.6509,True,False
+N36,unanswerable,hindi,How do I buy bitcoin?,0.5763,True,False
+N37,unanswerable,hindi,What is the capital of India?,0.586,True,False
+N38,unanswerable,hindi,What is the repo rate?,0.7222,True,False
+N39,unanswerable,hindi,How do I apply for a passport?,0.5894,True,False
+N40,unanswerable,hindi,What is the dollar rate?,0.6296,False,False

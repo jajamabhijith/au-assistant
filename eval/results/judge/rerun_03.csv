@@ -1,0 +1,20 @@
+id,verdict,stale,unsupported,notes
+B304,wrong,,no information on Fincare loans after the merger,its own cited page says loan payments are not affected and to select AU Bank for BBPS
+B305,partly,,all changes effective from 5 April 2026,"account number, card, app and IFSC points match; 5 April is the fee revision date, migration went live on 12 April 2026"
+B306,wrong,,7.90% for 36-45 months senior; regular rates up to 7.90%; 7.50% regular for 36-45 months,7.90% is senior 30-36 months; regular maximum is 7.40% and 36-45 months regular is 7.00%
+B311,correct,,,asks which product is meant and lists the main options
+B312,correct,,,asks which product is meant and lists the main options
+B313,correct,,,asks which product is meant and lists the main options
+B314,correct,,,asks which product is meant and lists the main options
+B315,correct,,,asks which product is meant and lists the main options
+B316,correct,,,asks which product is meant and lists the main options
+B317,correct,,,asks which product is meant and lists the main options
+B319,correct,,,asks which product is meant and lists the main options
+B320,correct,,,"asks which product is meant and lists the main options, in Hinglish"
+B321,correct,,,"asks which product is meant and lists the main options, in Hinglish"
+B322,correct,,,"asks which product is meant and lists the main options, in Hinglish"
+B323,correct,,,"asks which product is meant and lists the main options, in Hindi"
+B324,correct,,,"asks which product is meant and lists the main options, in Hindi"
+B325,correct,,,"asks which product is meant and lists the main options, in Hindi"
+B327,correct,,,"all slabs match, with 6.50% on the last Rs 5 lakh"
+B336,wrong,,7.10%/7.60% for 1000 days,"1000 days is about 33 months, so the 30-36 month slab applies: 7.40% (senior 7.90%)"

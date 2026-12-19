@@ -88,12 +88,28 @@ def reuse_source(folder: Path):
     return get
 
 
+def robots_rules(fetcher, site_root: str):
+    """The site's robots.txt, parsed. None when it can't be read (then nothing is skipped, as browsers do)."""
+    from urllib.robotparser import RobotFileParser
+    res = fetcher.get(site_root.rstrip("/") + "/robots.txt")
+    if not res.ok:
+        return None
+    rp = RobotFileParser()
+    rp.parse(res.body.decode("utf-8", errors="replace").splitlines())
+    return rp
+
+
 def live_source(settings):
     from ingest.fetcher import Fetcher
     fetcher = Fetcher(settings.user_agent, settings.crawl_delay_s)
     RAW_DIR.mkdir(parents=True, exist_ok=True)
+    rules = robots_rules(fetcher, settings.site_root)
+    agent = settings.user_agent.split("/")[0]
 
     def get(url):
+        if rules is not None and not rules.can_fetch(agent, url):     # the site's own crawler rules come first
+            return {"status": None, "final_url": "", "html": None, "raw_path": "",
+                    "error": "skipped: disallowed by robots.txt", "fetched_at": datetime.now(UTC).isoformat()}
         res = fetcher.get(url)
         html, path = None, ""
         if res.ok and "html" in res.content_type.lower():
@@ -187,9 +203,26 @@ def main(argv=None):
         conn.commit()
         print(f"Crawl run {run_id}: {len(pages)} pages ({', '.join(scopes)}) from "
               f"{'the Dec 6 files' if args.reuse else settings.site_root}")
-        t0 = time.monotonic()
+        t0 = last_print = time.monotonic()
+        from ingest.fetcher import BlockGuard, SiteRefusing
+        guard = BlockGuard()
         for n, (page_id, url) in enumerate(pages, 1):
             got = get(url)
+            try:
+                guard.see(got.get("status") if got else 200)
+            except SiteRefusing as e:
+                conn.rollback()
+                conn.execute("""UPDATE crawl_runs SET finished_at = now(), status = 'failed', notes = %s,
+                                urls_fetched = %s, urls_failed = %s WHERE id = %s""",
+                             (f"stopped: {e}"[:500], counts["changed"] + counts["unchanged"] + counts["thin"],
+                              counts["failed"] + 1, run_id))
+                conn.execute("INSERT INTO crawl_errors (crawl_run_id, url, error, http_status) VALUES (%s, %s, %s, %s)",
+                             (run_id, url, "site refuses automated requests - crawl stopped", got.get("status")))
+                conn.commit()
+                if hasattr(get, "close"):
+                    get.close()
+                print(f"\nSTOPPED after {n} pages: {e}\nPages already read are saved; the rest keep their last good copy.", flush=True)
+                sys.exit(3)    # partial: api.jobs.PARTIAL_EXIT - PDFs / re-index still run, last good copies kept
             if got is None:
                 counts["not in Dec 6 crawl"] += 1
                 continue
@@ -202,8 +235,10 @@ def main(argv=None):
                 outcome = "failed"
             counts[outcome] += 1
             conn.commit()                               # each page is saved as soon as it is done
-            if n % 100 == 0 or n == len(pages):
-                rate = n / max(time.monotonic() - t0, 1e-6)
+            now = time.monotonic()
+            if n % 25 == 0 or n == len(pages) or now - last_print >= 30:     # live crawls: ~1 page/s, show it moving
+                last_print = now
+                rate = n / max(now - t0, 1e-6)
                 print(f"  {n}/{len(pages)}  " + ", ".join(f"{k} {v}" for k, v in counts.items() if v) +
                       f"  ({rate:.1f} pages/s)", flush=True)
         conn.execute("""UPDATE crawl_runs SET finished_at = now(), status = 'succeeded', urls_fetched = %s,

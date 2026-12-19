@@ -1,0 +1,40 @@
+{
+  "meta": {
+    "when": "2026-12-20 00:59",
+    "duration": 45.0,
+    "think": [
+      1.0,
+      3.0
+    ],
+    "stub_llm_ms": "900",
+    "stub_embed_ms": "120"
+  },
+  "levels": [
+    {
+      "users": 200,
+      "requests": 1076,
+      "ok": 1075,
+      "errors": 1,
+      "error_rate": 0.0009,
+      "throughput_rps": 19.18,
+      "p50_ms": 6414,
+      "p95_ms": 14057,
+      "p99_ms": 19999,
+      "max_ms": 23418,
+      "fresh_p95_ms": 13764,
+      "mean_ms": 6422,
+      "cache_hits": 30,
+      "statuses": {
+        "not_found": 541,
+        "answered": 489,
+        "guarded": 32,
+        "clarify": 3,
+        "personal": 3,
+        "no_advice": 3,
+        "out_of_scope": 4,
+        "ReadError": 1
+      },
+      "meets_target": false
+    }
+  ]
+}

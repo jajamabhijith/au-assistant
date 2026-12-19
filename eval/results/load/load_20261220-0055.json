@@ -1,0 +1,112 @@
+{
+  "meta": {
+    "when": "2026-12-20 00:55",
+    "duration": 45,
+    "think": [
+      1.0,
+      3.0
+    ],
+    "stub_llm_ms": "900",
+    "stub_embed_ms": "120"
+  },
+  "levels": [
+    {
+      "users": 10,
+      "requests": 145,
+      "ok": 145,
+      "errors": 0,
+      "error_rate": 0.0,
+      "throughput_rps": 2.94,
+      "p50_ms": 898,
+      "p95_ms": 1646,
+      "p99_ms": 1954,
+      "max_ms": 2019,
+      "fresh_p95_ms": 1646,
+      "mean_ms": 967,
+      "cache_hits": 0,
+      "statuses": {
+        "not_found": 66,
+        "answered": 68,
+        "guarded": 9,
+        "out_of_scope": 1,
+        "personal": 1
+      },
+      "meets_target": true
+    },
+    {
+      "users": 50,
+      "requests": 725,
+      "ok": 725,
+      "errors": 0,
+      "error_rate": 0.0,
+      "throughput_rps": 14.82,
+      "p50_ms": 736,
+      "p95_ms": 1641,
+      "p99_ms": 1813,
+      "max_ms": 1911,
+      "fresh_p95_ms": 1641,
+      "mean_ms": 918,
+      "cache_hits": 4,
+      "statuses": {
+        "not_found": 374,
+        "clarify": 1,
+        "answered": 322,
+        "guarded": 18,
+        "personal": 3,
+        "out_of_scope": 5,
+        "no_advice": 2
+      },
+      "meets_target": true
+    },
+    {
+      "users": 100,
+      "requests": 1135,
+      "ok": 1135,
+      "errors": 0,
+      "error_rate": 0.0,
+      "throughput_rps": 22.93,
+      "p50_ms": 1715,
+      "p95_ms": 2778,
+      "p99_ms": 3282,
+      "max_ms": 3656,
+      "fresh_p95_ms": 2786,
+      "mean_ms": 1741,
+      "cache_hits": 25,
+      "statuses": {
+        "not_found": 572,
+        "clarify": 9,
+        "answered": 503,
+        "guarded": 35,
+        "out_of_scope": 8,
+        "personal": 6,
+        "no_advice": 2
+      },
+      "meets_target": true
+    },
+    {
+      "users": 200,
+      "requests": 1241,
+      "ok": 1241,
+      "errors": 0,
+      "error_rate": 0.0,
+      "throughput_rps": 24.0,
+      "p50_ms": 5641,
+      "p95_ms": 7978,
+      "p99_ms": 11157,
+      "max_ms": 12622,
+      "fresh_p95_ms": 8076,
+      "mean_ms": 5107,
+      "cache_hits": 92,
+      "statuses": {
+        "answered": 573,
+        "not_found": 614,
+        "guarded": 40,
+        "clarify": 3,
+        "personal": 4,
+        "no_advice": 3,
+        "out_of_scope": 4
+      },
+      "meets_target": false
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+id,verdict,stale,unsupported,notes
+B178,wrong,,tell the bank by email or fax; 30-day deadline for an address change,built from mutual-fund and FATCA terms; only the KYC updation form is supported; misses the app / NetBanking route
+B204,wrong,,inoperative after 12 months without transactions,AU's terms say 2 years; the cited policy says the alert warns of inoperative status after a further year
+B209,wrong,,website has no definition of a small finance bank,"AU's site has a page defining it (RBI-licensed, serves under-served customers); question not answered"
+B210,wrong,,no information on CIBIL score in AU sources,"AU's site explains it (300-900, 750+ is good); question not answered"
+B211,partly,,,"family, lounge and card facts match, but says Royale has no stated balance requirement; the cited notice gives Rs 1 lakh AMB (Platinum Rs 25,000)"
+B212,wrong,,"LIT monthly fee Rs 99; Spont, Zenith and Vetta fees as LIT feature fees",those fees belong to other cards; also gives no SwipeUp fees although the schedule lists Rs 249 and Rs 749 (Xcite)
+B213,correct,,,"lock-in, 80C deduction, Rs 1,000 to Rs 1.5 lakh, same 5-year rate and TDS match; next steps only restate who each suits"
+B215,partly,,,main differences match; says senior FD details are not in the sources though a cited page gives up to 0.50% extra; Rs 5 lakh DICGC not visible in excerpt
+B216,wrong,,AU website has no information on Altura Plus,"Altura Plus is an AU card with 2 railway lounge visits a quarter; no comparison given, and Vetta's Rs 50,000 spend condition is missing"
+B217,partly,,digital account has higher interest,"digital side comes from a generic blog; omits Platinum's Rs 25,000 AMB; 7-10 day card delivery and old card deactivation not visible in excerpt"
+B219,partly,,RD generally has no maximum,core differences match; garbled wording for the 1% premature closure penalty; unsure on the senior FD benefit; cites a discontinued FD page
+B220,partly,,Zenith is an ordinary plastic card,"most points match, but says Zenith's annual fee (Rs 7,999) and fuel waiver (1%, up to Rs 100) are not given; no Zenith+ lounge count"
+B224,wrong,,"Zenith annual fee Rs 4,999; Zenith is a metal card","fee, waiver and metal card belong to Zenith+; Zenith's annual fee is Rs 7,999"
+B225,correct,,,"Rs 7,999 for Zenith matches the notice effective 1 Oct 2026"
+B233,wrong,,insta card issuance Rs 200,"fees come from the old Fincare NRE account, closed to new customers since Dec 2024, shown as current; insta card issuance is Nil"
+B234,partly,,4% on the entire balance from Rs 750 crore,"all normal slabs, monthly payout and tax match; the 4% applies only to the part above Rs 750 crore"
+B248,wrong,,regular FD minimum Rs 100; daily interest on COVID Shield FD,"Rs 100 is the RD minimum, FD minimum is Rs 1,000; also lists the discontinued COVID Shield FD as current"
+B261,wrong,,penalty is 1% of the principal,"recommends a loan against the FD, which an advice question must not do; the 1% penalty is on the interest rate; citations read 'the source'"
+B262,partly,,,"card facts match, but it steers to Ananta / KOSMO / LIT, ignores the Rs 60,000 income and does not suggest speaking to the bank"
+B277,partly,,approval status is shown in the app's Loans section,customer care route is right and it does not pretend to see the account; the app pages cover only existing loans

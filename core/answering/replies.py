@@ -13,6 +13,17 @@ REPLIES = {
         "hinglish": "Main sirf AU Small Finance Bank ke products aur services ke baare mein madad kar sakta hoon. "
                     "Aap kya jaanna chahenge?",
     },
+    "fraud": {
+        "english": "I can't help with that. AU Bank never asks for your OTP, PIN, CVV or password - by call, SMS, email "
+                   f"or link. If someone asked you for them or you suspect fraud, call customer care at {CARE} at once, "
+                   "and report it to the national cyber crime helpline 1930 or cybercrime.gov.in.",
+        "hindi": "मैं इसमें मदद नहीं कर सकता। AU Bank कभी भी कॉल, SMS, ईमेल या लिंक से आपका OTP, PIN, CVV या पासवर्ड नहीं माँगता। "
+                 f"अगर किसी ने इन्हें माँगा है या धोखाधड़ी का शक है, तो तुरंत कस्टमर केयर {CARE} पर कॉल करें और राष्ट्रीय "
+                 "साइबर क्राइम हेल्पलाइन 1930 या cybercrime.gov.in पर शिकायत करें।",
+        "hinglish": "Main isme madad nahi kar sakta. AU Bank kabhi bhi call, SMS, email ya link se aapka OTP, PIN, CVV ya "
+                    f"password nahi maangta. Agar kisi ne maanga hai ya fraud ka shak hai, to turant customer care {CARE} "
+                    "par call karein aur national cyber crime helpline 1930 ya cybercrime.gov.in par report karein.",
+    },
     "abuse": {
         "english": "I'm here to help with AU Bank questions. Please keep the conversation respectful. "
                    f"If you have a complaint, you can also call customer care at {CARE}.",
@@ -75,6 +86,16 @@ REPLIES = {
                  "क्या AU Bank के बारे में कुछ पूछना चाहेंगे?",
         "hinglish": "Main sirf AU Small Finance Bank ke products aur services mein madad kar sakta hoon. "
                     "Kya AU Bank ke baare mein kuch poochhna chahenge?",
+    },
+    "clarify": {
+        "english": "Happy to help - which product do you mean? For example: savings account, fixed deposit (FD), "
+                   "recurring deposit (RD), credit card, debit card, home / gold / car loan, UPI or net banking. "
+                   "Tell me the product (and the account or card name if you know it).",
+        "hindi": "ज़रूर - आप किस प्रोडक्ट के बारे में पूछ रहे हैं? जैसे: बचत खाता, फिक्स्ड डिपॉज़िट (FD), रेकरिंग डिपॉज़िट (RD), "
+                 "क्रेडिट कार्ड, डेबिट कार्ड, होम / गोल्ड / कार लोन, UPI या नेट बैंकिंग। प्रोडक्ट बताइए (और खाते या कार्ड का नाम, अगर पता हो)।",
+        "hinglish": "Zaroor - aap kis product ke baare mein pooch rahe hain? Jaise: savings account, fixed deposit (FD), "
+                    "recurring deposit (RD), credit card, debit card, home / gold / car loan, UPI ya net banking. "
+                    "Product bataiye (aur account ya card ka naam, agar pata ho).",
     },
     "no_advice": {
         "english": "I can't give investment advice or stock tips. I can share facts about AU Bank's own products - "

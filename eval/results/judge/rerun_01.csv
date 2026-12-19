@@ -1,0 +1,21 @@
+id,verdict,stale,unsupported,notes
+B002,partly,y,,"7.40%/7.90% match the sources (live site 7.60%/8.10%), but the senior part is muddled: no senior tenure named and it wrongly suggests the table lacks it"
+B009,wrong,,,"says the exact rate is not listed, but the cited table shows 6.75% for 60 months (senior 7.25%); question not answered"
+B011,wrong,,,"leaves out the 6.50% slab for Rs 10 lakh and above, which covers Rs 15 lakh of the Rs 25 lakh balance"
+B030,wrong,,,gives the maximum FD rates 7.40%/7.90% instead of the 5-year rate 6.75%/7.25% that is in the cited page; misleading for a tax saver FD
+B033,partly,,"1 free cheque book per quarter on 101 Virtual; rows for 101 Priority Plus, 101 First, Imperial and NRO have no cited source","Rs 50 per 25-leaf book matches, but covers only old Fincare accounts as 'AU savings accounts'; source list reads 'the source'"
+B036,wrong,,Rs 150 / Rs 100 as the general other-bank ATM charge,these are charges for ATMs outside India; the same tables show Nil at non-AU ATMs within India for Royale
+B041,wrong,,the Dec 2026 table shows the same rates,"newest schedule (1 Dec 2026) has Zenith and Vetta at 3.49% and Zenith+ at 0%; answer gives 1.99%, 2.99% and 0.99%"
+B043,wrong,,Rs 30 per SMS,"source says 30 paise per SMS, capped at Rs 15 per quarter; the answer is 100 times too high and contradicts its own cap"
+B058,correct,,,"1 domestic visit per quarter after Rs 50,000 spend in the preceding quarter, 1 international per quarter and $35 + GST all match"
+B061,wrong,,credit cards are not listed in AU's fee tables,"AU's schedule of charges lists lifetime-free cards (LIT, KOSMO, ixigo and others); the answer says there is no information"
+B074,partly,,,"Ananta and Laksya conditions match; omits Vetta, Zenith and Zenith+; Paytm and Corporate lounge access not visible in excerpt"
+B082,partly,,,"AU Vikaas and both conditions match; does not mention accounts with no minimum balance at all, such as BSBDA and Digital Savings"
+B089,wrong,,apply through the AU 0101 app or website; complete an online form and upload documents,"cited page lists only branch, phone and document pick-up (non-face-to-face) as ways to open"
+B091,wrong,,Rs 5 lakh / 12x AMB and Rs 100 lakh / 25x AMB as minimum balance,"those are free transaction limits; the real AMB is e.g. Value Rs 25,000 urban, Exclusive Rs 5 lakh urban, Collection zero"
+B101,wrong,,,"answers how to open a Joint FD, not a normal FD; tells the customer to pick a joint account and Case 2"
+B105,partly,,upload income proof and KYC; menu name 'Overdraft/Loan against FD',"80%, FD rate + 2%, nil fees and the app route match; 90% for women comes from a blog and the application steps are invented"
+B143,correct,,,"steps match the NetBanking FAQ, with the joint-FD limits kept as a note; only the 'Name on Deposit' step is missing"
+B147,wrong,,UPI PIN is set only once; a 'Change UPI PIN' option in the app; debit card verification step,"source covers first-time activation only; presented as the reset procedure, with invented app options"
+B158,partly,,,points to the right support page and customer care but gives no steps
+B173,partly,,,"right action (report to 1800 1200 1200 or branch), but wrongly says the site has nothing: AU has a blog and a policy with T+5 day reversal and Rs 100/day"

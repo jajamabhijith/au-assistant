@@ -1,13 +1,47 @@
 """
-Polite HTTP fetching of AU Bank pages (Dec 6 findings: plain scripts get 403, ~1-2 requests/s gets 429).
+Polite HTTP fetching of AU Bank pages.
 
-- browser user-agent, ≤ 1 request per second (CRAWL_DELAY_S)
-- retries with back-off on 429/503 and network errors; no retry on 404/410 (the page is gone)
+- an honest crawler name (CRAWL_USER_AGENT, default AU-Website-Assistant-Crawler/1.0), <= 1 request per second
+  (CRAWL_DELAY_S). Dec 19: the default used to be a Chrome browser string (Dec 6 prototype) - that disguised the
+  crawler, so it was removed. In production the bank allow-lists the crawler's name.
+- retries with back-off on 429/503 and network errors (429: the site's Retry-After, at most 60 s)
+- no retry on 404/410 (gone) or 401/403 (refused: the site does not want automated requests - never worked around)
+- BlockGuard: 10 refusals in a row stop the crawl instead of trying every page for hours
 - records redirects (11 support pages hand off to video banking)
 """
 
 import time
 from dataclasses import dataclass
+
+REFUSED = (401, 403)            # the site refuses automated requests
+BLOCKED = (401, 403, 429)       # counted by BlockGuard
+BLOCK_LIMIT = 10
+
+
+def retry_after(value, default: float) -> float:
+    try:
+        return min(60.0, max(1.0, float(value)))
+    except (TypeError, ValueError):
+        return default
+
+
+class SiteRefusing(RuntimeError):
+    """The site keeps refusing us (403/429 in a row): stop, record it, leave the active index alone."""
+
+
+class BlockGuard:
+    def __init__(self, limit: int = BLOCK_LIMIT):
+        self.limit, self.in_a_row, self.last_status = limit, 0, None
+
+    def see(self, status) -> None:
+        if status is None:                          # network error: says nothing about blocking
+            return
+        self.in_a_row = self.in_a_row + 1 if status in BLOCKED else 0
+        self.last_status = status
+        if self.in_a_row >= self.limit:
+            raise SiteRefusing(f"the site refused {self.in_a_row} requests in a row (HTTP {status}) - it is blocking "
+                               "automated requests. Stopped; nothing is worked around. Production: the bank "
+                               "allow-lists the crawler (CRAWL_USER_AGENT).")
 
 
 @dataclass
@@ -60,9 +94,12 @@ class Fetcher:
                     res.body, res.error = r.content, ""
                     return res
                 res.error = f"HTTP {r.status_code}"
-                if r.status_code in (404, 410):                  # really gone - don't retry
+                if r.status_code in (404, 410) or r.status_code in REFUSED:   # gone, or refused - don't retry
                     return res
-                self._sleep(15 * attempt if r.status_code in (429, 503) else 3 * attempt)
+                if r.status_code == 429:
+                    self._sleep(retry_after(r.headers.get("retry-after"), 15 * attempt))
+                else:
+                    self._sleep(15 * attempt if r.status_code == 503 else 3 * attempt)
             except Exception as e:                               # timeout, reset, DNS ...
                 res.error = f"{type(e).__name__}: {str(e)[:200]}"
                 self._sleep(3 * attempt)

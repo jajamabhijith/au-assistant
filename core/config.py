@@ -57,6 +57,8 @@ class Settings:
     embed_model: str = "gemini-embedding-001"
     embed_dim: int = 768
     gemini_api_keys: list[str] = field(default_factory=list, repr=False)
+    stt_provider: str = "groq"                 # groq (Whisper) | off (browser recognition only) | transcribe (finals)
+    stt_model: str = "whisper-large-v3-turbo"
     # retrieval and answering
     top_k: int = 6
     candidates: int = 40
@@ -97,14 +99,16 @@ def load_settings(env_file: Path | None = None) -> Settings:
         embed_model=os.environ.get("EMBED_MODEL", "gemini-embedding-001"),
         embed_dim=_int("EMBED_DIM", 768),
         gemini_api_keys=_list("GEMINI_API_KEYS"),
+        stt_provider=os.environ.get("STT_PROVIDER", "groq").lower(),
+        stt_model=os.environ.get("STT_MODEL", "whisper-large-v3-turbo"),
         top_k=_int("TOP_K", 6),
         candidates=_int("CANDIDATES", 40),
         max_answer_tokens=_int("MAX_ANSWER_TOKENS", 2500),
         request_timeout_s=_float("REQUEST_TIMEOUT_S", 60.0),
         site_root=os.environ.get("SITE_ROOT", "https://www.au.bank.in"),
         crawl_delay_s=_float("CRAWL_DELAY_S", 1.0),
-        user_agent=os.environ.get("CRAWL_USER_AGENT", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                                  "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"),
+        user_agent=os.environ.get("CRAWL_USER_AGENT", "AU-Website-Assistant-Crawler/1.0 "
+                                  "(website assistant prototype; 1 request per second)"),
         log_level=os.environ.get("LOG_LEVEL", "INFO").upper(),
         admin_api_key=os.environ.get("ADMIN_API_KEY", "") if os.environ.get("ADMIN_API_KEY", "") not in PLACEHOLDERS else "",
         allowed_origins=_list("ALLOWED_ORIGINS"),

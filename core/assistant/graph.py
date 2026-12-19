@@ -65,6 +65,7 @@ class State(TypedDict, total=False):
     bad: list[str]
     repaired: bool
     looped: bool              # the draft repeated itself until the token limit
+    date_mixups: list         # rates from tables with different dates, but the answer gives one date
     error: str
     attempts: int
     answer: Answer
@@ -87,14 +88,19 @@ def build(llm, searcher, router=None, fast_model: str | None = None, model: str 
 
     def route_node(s: State) -> dict:
         u = s["u"]
-        return {"route": router.route(u.masked, u.search_query) if router else Route("answer")}
+        if not router:
+            return {"route": Route("answer")}
+        try:
+            return {"route": router.route(u.masked, u.search_query, s.get("history") or [])}
+        except TypeError:                             # routers without the history argument (tests, older fakes)
+            return {"route": router.route(u.masked, u.search_query)}
 
     def fixed_reply(s: State) -> dict:
         u, r = s["u"], s["route"]
         if u.guard:
             return {"answer": fixed(u.guard, u, status="guarded")}
         return {"answer": Answer(text=reply(r.name, u.language), status=r.name, search_query=u.search_query,
-                                 follow_ups=examples(u.language) if r.name in ("greeting", "out_of_scope", "no_advice") else [])}
+                                 follow_ups=examples(u.language) if r.name in ("greeting", "out_of_scope", "no_advice", "clarify") else [])}
 
     def search_node(s: State) -> dict:
         t0 = time.monotonic()
@@ -116,6 +122,11 @@ def build(llm, searcher, router=None, fast_model: str | None = None, model: str 
             note = ("\n\nIMPORTANT: your previous answer repeated the same items again and again. Write each item "
                     "ONCE. If the SOURCES list many items, group them and give a count instead of repeating them. "
                     "Keep the answer under 25 lines.")
+        elif s.get("date_mixups"):
+            from core.answering.answer import date_note
+            note = ("\n\nIMPORTANT: the rates in your answer come from tables with DIFFERENT effective dates: "
+                    + date_note(s["date_mixups"]) + ". Give each table's own effective date next to its rates - never "
+                    "one date for all of them. Everything else can stay as it was.")
         elif s.get("bad"):                              # quote WHERE each figure was, so the model sees what to remove
             from core.answering.answer import context
             where = "; ".join(f"{b} in \"{context(s.get('draft', ''), b, 30)}\"" for b in s["bad"][:6])
@@ -138,7 +149,13 @@ def build(llm, searcher, router=None, fast_model: str | None = None, model: str 
         if looped(s.get("draft", "")):                # checked first: a loop also hides real errors
             return {"bad": ["(repeated text)"], "looped": True, "notes": [f"repeated text (attempt {s['attempts']})"]}
         bad = unsupported(s.get("draft", ""), s["sources"], u.masked + " " + u.search_query)
-        out = {"bad": bad, "looped": False}
+        out = {"bad": bad, "looped": False, "date_mixups": []}
+        if not bad and s.get("draft"):
+            from core.answering.answer import date_mixups, date_note
+            mix = date_mixups(s["draft"], s["sources"])
+            if mix:                                   # figures right, dates merged: retry, then fixed in repair
+                return {"bad": ["(table dates)"], "looped": False, "date_mixups": mix,
+                        "notes": [f"table dates merged (attempt {s['attempts']}): {date_note(mix)}"]}
         if bad:
             from core.answering.answer import context
             seen = ", ".join(f"{b} in '{context(s.get('draft', ''), b)}'" for b in bad[:6])
@@ -151,6 +168,11 @@ def build(llm, searcher, router=None, fast_model: str | None = None, model: str 
         """Retry still unconfirmed: drop only the unconfirmed lines/rows and keep the confirmed, cited rest."""
         from core.answering.answer import collapse_repeats, looped, repaired, unsupported
         u = s["u"]
+        if s.get("date_mixups"):                      # still one date for all: add each table's date in code
+            from core.answering.answer import date_note
+            text = s.get("draft", "").rstrip() + "\n\n**Effective dates:** " + date_note(s["date_mixups"]) + "."
+            return {"repaired": True, "draft": text, "bad": [], "date_mixups": [],
+                    "notes": ["repair: added each table's effective date"]}
         if s.get("looped"):                           # still looping after the retry: remove the repeats
             text = collapse_repeats(s.get("draft", ""))
             if not text or looped(text) or unsupported(text, s["sources"], u.masked + " " + u.search_query):

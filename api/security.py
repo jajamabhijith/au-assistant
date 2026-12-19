@@ -32,7 +32,7 @@ ALERT_EVERY_S = 600
 MAX_TEXT = 200
 RATE_LIMIT_EVERY_S = 60          # record a client's rate-limit event at most once a minute
 SEVERE_PII = {"OTP/PIN", "card number", "account number", "Aadhaar"}
-BASE_SEVERITY = {"injection": "medium", "abuse": "low", "rate_limit": "low", "admin_denied": "medium",
+BASE_SEVERITY = {"injection": "medium", "fraud": "high", "abuse": "low", "rate_limit": "low", "admin_denied": "medium",
                  "pii_shared": "low", "prompt_saved": "low", "prompt_activated": "medium", "prompt_rejected": "high"}
 ALWAYS_ALERT = {"prompt_activated", "prompt_rejected"}     # the assistant's rules changed (or someone tried): tell people
 ADMIN_ACTIONS = {"prompt_saved", "prompt_activated"}        # admin actions, not attacks: never counted as repeated
@@ -113,10 +113,10 @@ class SecurityMonitor:
 def events_for_answer(u, a) -> list[tuple[str, str]]:
     """(kind, detail) for one handled message: what the guard caught and which risky personal data was typed."""
     out = []
-    if u.guard == "injection":
-        from core.assistant.understand import INJECTION
-        m = INJECTION.search(u.masked or "")
-        out.append(("injection", f"matched: {m.group(0)[:60]!r}" if m else "guard"))
+    if u.guard in ("injection", "fraud"):
+        from core.assistant.understand import guard_match
+        matched = guard_match(u.masked or "")[1]
+        out.append((u.guard, f"matched: {matched[:60]!r}" if matched else "guard"))
     elif u.guard == "abuse":
         out.append(("abuse", "abusive language"))
     risky = sorted(set(u.pii or []) & SEVERE_PII)

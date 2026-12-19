@@ -17,6 +17,7 @@ That is how the forex card margin schedule is found - no hand-made seed list.
 
 import argparse
 import re
+import sys
 import time
 from collections import Counter
 from datetime import UTC, datetime
@@ -177,10 +178,22 @@ def main(argv=None):
             print(f"OCR not available ({e}); scanned PDFs will be stored as 'scanned, no OCR'")
         fetcher = Fetcher(settings.user_agent, settings.crawl_delay_s)
         counts, t0 = Counter(), time.monotonic()
+        from ingest.fetcher import BlockGuard, SiteRefusing
+        guard = BlockGuard()
         print(f"\nCrawl run {run_id}: downloading {len(pdfs)} PDFs")
         for n, (pid, url, title) in enumerate(pdfs, 1):
             res = fetcher.get(safe_url(url))
             fetched = datetime.now(UTC)
+            try:
+                guard.see(res.status)
+            except SiteRefusing as e:
+                conn.rollback()
+                conn.execute("UPDATE crawl_runs SET finished_at = now(), status = 'failed', notes = %s, urls_failed = %s "
+                             "WHERE id = %s", (f"stopped: {e}"[:500], counts["failed"] + 1, run_id))
+                conn.commit()
+                fetcher.close()
+                print(f"\nSTOPPED after {n} PDFs: {e}\nPages already read are saved; the rest keep their last good copy.", flush=True)
+                sys.exit(3)    # partial: api.jobs.PARTIAL_EXIT - PDFs / re-index still run, last good copies kept
             try:
                 if not res.ok or not res.body.startswith(b"%PDF"):
                     err = res.error or ("not a PDF" if res.ok else f"HTTP {res.status}")

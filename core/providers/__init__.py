@@ -7,7 +7,16 @@ __all__ = ["LLM", "OCR", "Candidate", "Embedder", "LLMResult", "ProviderError", 
            "SpeechToText", "make_llm", "make_embedder", "make_speech", "make_ocr"]
 
 
+def stub_allowed(s: Settings, what: str) -> None:
+    if s.env == "prod":
+        raise ProviderError(f"{what} provider 'stub' is for load tests only - refused with APP_ENV=prod")
+
+
 def make_llm(s: Settings) -> LLM:
+    if s.llm_provider == "stub":
+        stub_allowed(s, "LLM")
+        from core.providers.stub import StubLLM
+        return StubLLM()
     if s.llm_provider in ("groq", "openai"):
         from core.providers.openai_compat import OpenAICompatibleLLM
         if not s.groq_api_keys:
@@ -18,6 +27,10 @@ def make_llm(s: Settings) -> LLM:
 
 
 def make_embedder(s: Settings, pace: bool = False) -> Embedder:
+    if s.embed_provider == "stub":
+        stub_allowed(s, "Embedding")
+        from core.providers.stub import StubEmbedder
+        return StubEmbedder(s.embed_dim)
     if s.embed_provider == "gemini":
         from core.providers.gemini_embed import GeminiEmbedder
         if not s.gemini_api_keys:
@@ -28,8 +41,17 @@ def make_embedder(s: Settings, pace: bool = False) -> Embedder:
     raise ProviderError(f"Embedding provider '{s.embed_provider}' is not available yet")
 
 
-def make_speech(s: Settings) -> SpeechToText:
-    raise ProviderError("Speech-to-text is added on Day 5 (Groq Whisper locally, Amazon Transcribe in the finals)")
+def make_speech(s: Settings) -> SpeechToText | None:
+    """None = no server speech-to-text (the widget then uses the browser's own recognition, if any)."""
+    if s.stt_provider in ("", "off", "browser"):
+        return None
+    if s.stt_provider == "groq":
+        from core.providers.whisper_groq import GroqWhisper
+        if not s.groq_api_keys:
+            return None
+        return GroqWhisper(s.groq_api_keys, s.llm_base_url if "groq" in s.llm_base_url else "https://api.groq.com/openai/v1",
+                           s.stt_model, timeout_s=s.request_timeout_s)
+    raise ProviderError(f"Speech provider '{s.stt_provider}' is not available yet (transcribe: added with sandbox access)")
 
 
 def make_ocr(s: Settings) -> OCR:

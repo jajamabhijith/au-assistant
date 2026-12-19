@@ -81,12 +81,20 @@ def test_job_runs_steps_in_order_and_keeps_the_log(tmp_path):
 
 
 def test_failed_step_stops_the_job(tmp_path):
-    root = fake_ingest(tmp_path, {"dedup": "print('ok')", "chunk": "import sys; print('boom'); sys.exit(3)",
+    root = fake_ingest(tmp_path, {"dedup": "print('ok')", "chunk": "import sys; print('boom'); sys.exit(1)",
                                   "embed": "print('never')", "activate": "print('never')"})
     job = wait(JobRunner(cwd=root).start("reindex"))
     assert job.status == "failed"
     assert [s.status for s in job.steps] == ["succeeded", "failed", "skipped", "skipped"]
-    assert job.steps[1].exit_code == 3 and "never" not in "\n".join(job.log)
+    assert job.steps[1].exit_code == 1 and "never" not in "\n".join(job.log)
+
+
+def test_partial_step_continues(tmp_path):
+    root = fake_ingest(tmp_path, {"dedup": "import sys; print('site blocked'); sys.exit(3)", "chunk": "print('ok')",
+                                  "embed": "print('ok')", "activate": "print('activated')"})
+    job = wait(JobRunner(cwd=root).start("reindex"))
+    assert job.status == "partial" and [s.status for s in job.steps] == ["partial", "succeeded", "succeeded", "succeeded"]
+    assert "activated" in "\n".join(job.log)
 
 
 def test_one_job_at_a_time_and_cancel(tmp_path):

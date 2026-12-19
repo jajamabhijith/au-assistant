@@ -43,7 +43,7 @@ LABELS = {"report": "Report unauthorised transaction", "complaint": "Raise a com
           "app": "AU 0101 app", "netbanking": "AU 0101 NetBanking", "video": "Video banking",
           "safe": "Safe banking tips", "apply": "Go to the product page"}
 
-FIXED = {"greeting", "thanks", "out_of_scope", "no_advice", "personal"}
+FIXED = {"greeting", "thanks", "out_of_scope", "no_advice", "personal", "clarify"}
 
 GREETING = re.compile(r"^\s*(hi+|hello+|hey+|hii+|namaste|namaskar|good\s+(morning|afternoon|evening)|hola|yo|"
                       r"नमस्ते|नमस्कार|हेलो)\b[\s!.,]*(there|ji|sir|madam|bot|auro)?[\s!.?]*$", re.I)
@@ -61,6 +61,10 @@ PERSONAL = re.compile(
     r"\b(my|mera|meri|mere|mujhe\s+mera)\b.{0,25}\b(balance|statement|transactions?|last\s+\d+\s+transactions|"
     r"emi\s+(due|amount)|loan\s+(status|balance|outstanding)|application\s+status|credit\s+limit|reward\s+points?\s+balance|"
     r"cibil|credit\s+score)\b|\bcheck\s+(my\s+)?balance\b|\bbalance\s+(kitna|batao|check)\b|मेरा\s+बैलेंस|मेरी\s+शेष", re.I)
+# Dec 19 (benchmark B327): "What if my balance is 15 lakh?" is a rate question with an example amount, not a request
+# to see the account - a condition ('if', 'agar') or a stated amount ('balance is 15 lakh') means it is hypothetical
+HYPOTHETICAL = re.compile(r"\b(what\s+if|if|suppose|assuming|agar|maan\s+lo|maan\s+lijiye)\b|अगर|मान\s+लीजिए"
+                          r"|\bbalance\s+(is|of|hai|ho|rakh\w*)\s+(rs\.?|inr|₹)?\s*\d", re.I)
 URGENT = re.compile(r"\b(lost|stolen|theft|misplaced|fraud|scam|hacked|unauthori[sz]ed|phishing|cheated|"
                     r"money\s+(debited|deducted|gone)\s+without|kho\s+gaya|kho\s+gayi|chori|dhokha)\b|खो\s+गया|चोरी|धोखा", re.I)
 COMPLAINT = re.compile(r"\b(complaint|complain|grievance|escalat\w*|ombudsman|not\s+resolved|shikayat)\b|शिकायत", re.I)
@@ -69,6 +73,29 @@ SERVICE = re.compile(
     r"name|signature|dob|date\s+of\s+birth)\b|\bre-?kyc\b|\bclose\s+(my\s+)?(account|fd|card)\b|\bbadalna\b", re.I)
 APPLY = re.compile(r"\b(apply|open|opening|get)\b.{0,20}\b(account|card|loan|fd|fixed\s+deposit|rd|locker|demat)\b"
                    r"|\b(account|khata)\s+kholna\b", re.I)
+
+
+# Dec 19 (benchmark B320 'limit kitna hai?', B325 'शुल्क कितना है?'): a short question that asks for a fee / limit /
+# rate / documents but names no product, with no earlier conversation, was answered by guessing a product.
+ATTRIBUTE = re.compile(r"\b(fees?|charges?|limits?|rates?|interest|byaj|shulk|balance|documents?|eligibility|eligible|"
+                       r"apply|close|cancel|tenure|penalty|kitna|kitni)\b|शुल्क|सीमा|ब्याज|दर|दस्तावेज़|बैलेंस|आवेदन|बंद", re.I)
+# every word of a vague question is one of these; any other word (a product, 'repo', 'DICGC', 'Zenith') makes it specific
+VAGUE_WORDS = set("""what whats is are the a an how do i can to for my me of it its which required needed need much many
+does charge charges fee fees annual joining limit limits rate rates interest minimum balance documents document
+eligibility eligible apply close cancel stop kitna kitni hai kya kaise kare karu karein lagta lagega lagti tenure
+penalty byaj shulk please tell batao bataiye""".split()) | {"क्या", "है", "कितना", "कितनी", "शुल्क", "सीमा", "ब्याज",
+                                                            "दर", "दस्तावेज़", "न्यूनतम", "बैलेंस", "कैसे", "करें",
+                                                            "आवेदन", "बंद", "लगता", "लगेगा", "बताइए"}
+VAGUE_MAX_WORDS = 6
+
+
+def is_vague(masked: str, search_query: str, history: list | None) -> bool:
+    """A short attribute question that names nothing ('limit kitna hai?', 'शुल्क कितना है?', 'How do I apply?'),
+    with nothing earlier in the conversation to resolve it."""
+    if history:
+        return False
+    words = [w.lower() for w in re.findall(r"[\w\u0900-\u097F]+", masked)]
+    return 0 < len(words) <= VAGUE_MAX_WORDS and bool(ATTRIBUTE.search(masked)) and all(w in VAGUE_WORDS for w in words)
 
 
 @dataclass
@@ -86,7 +113,7 @@ def detect(masked: str, search_query: str) -> str:
         return "thanks"
     if URGENT.search(text):
         return "urgent"                       # before 'personal': 'my card is stolen' is urgent, not a data request
-    if PERSONAL.search(text) and not HOW_TO.search(text):
+    if PERSONAL.search(text) and not HOW_TO.search(text) and not HYPOTHETICAL.search(text):
         return "personal"
     if INVESTMENT_TIPS.search(text):
         return "no_advice"
@@ -127,8 +154,10 @@ class Router:
             if hit:
                 self.links[key] = hit
 
-    def route(self, masked: str, search_query: str) -> Route:
+    def route(self, masked: str, search_query: str, history: list | None = None) -> Route:
         name = detect(masked, search_query)
+        if name == "answer" and is_vague(masked, search_query, history):
+            name = "clarify"
         return Route(name, fixed=name in FIXED, actions=self.actions(name))
 
     def actions(self, name: str, cited_url: str | None = None) -> list[dict]:

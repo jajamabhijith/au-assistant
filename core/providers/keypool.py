@@ -113,14 +113,16 @@ class KeyPool:
 
 
 KEY_REFUSED = ("permission_denied", "api key not valid", "api_key_invalid", "invalid api key", "invalid_api_key",
-               "unauthenticated", "free tier is not available", "billing", "api key expired")
+               "unauthenticated", "free tier is not available", "api key expired")
 
 
 def key_refused(message: str, status: int | None = None) -> str:
     """Why the provider refused this key itself ('' if it didn't): wrong key, no billing, no permission.
     Not temporary - retrying the same key never helps, so the pool skips it."""
     m = message.lower()
-    if "free tier is not available" in m or "billing" in m:
+    if is_rate_limit(message, status):        # limits often add "Upgrade at .../settings/billing" (Dec 19): not refused
+        return ""
+    if "free tier is not available" in m or "set up billing" in m:
         return "no billing on its project"
     if any(s in m for s in KEY_REFUSED) or status in (401, 403) or "error code: 401" in m or "error code: 403" in m:
         return "key refused (invalid or no permission)"
@@ -134,4 +136,6 @@ def is_daily_limit(message: str) -> bool:
 
 def is_rate_limit(message: str, status: int | None = None) -> bool:
     m = message.lower()
-    return status == 429 or "429" in m or "resource_exhausted" in m or "rate limit" in m or "rate_limit" in m
+    return (status == 429 or "429" in m or "resource_exhausted" in m or "rate limit" in m or "rate_limit" in m
+            # Groq 413 "Request too large ... on tokens per minute (TPM)": a per-minute limit too - rest, don't drop
+            or "tokens per minute" in m or "tokens per day" in m or "requests per minute" in m or "requests per day" in m)

@@ -5,7 +5,14 @@ import re
 HINGLISH_WORDS = re.compile(
     r"\b(hai|hain|ho|ka|ki|ke|ko|se|pe|par|mein|me|mera|meri|mere|mujhe|aap|aapka|kya|kaise|kitna|kitni|"
     r"kitne|kab|kahan|kyun|milega|milegi|milta|chahiye|karna|karni|karo|kar|liye|nahi|nhi|haan|bhi|aur|"
-    r"saal|mahina|byaj|paisa|paise|khata|wala|wali|dena|lena|batao|bataiye|hoga|hogi)\b", re.I)
+    r"saal|mahina|byaj|paisa|paise|khata|wala|wali|dena|lena|batao|bataiye|hoga|hogi|"
+    # Dec 19 (benchmark: 'UPI PIN bhool gaya, naya kaise banau?' was read as English) - common verbs and pronouns;
+    # words that are also English ('main', 'band', 'mil', 'kal') are left out on purpose
+    r"gaya|gayi|gaye|naya|nayi|naye|banau|banaun|banaye|banana|kaha|kahaan|karu|karun|karein|kare|karte|karta|"
+    r"dikhao|dikhaye|jao|jaye|jana|jaana|pichle|pichla|saare|saari|sab|apna|apni|apne|hota|hoti|hote|raha|rahi|"
+    r"rahe|tha|thi|bhool|bhul|chalega|chalegi|lagega|lagegi|lagta|lagti|rakhna|rakhoon|chalu|kholna|kholu|kholne|"
+    r"hua|hui|abhi|aaj|kuch|koi|sakta|sakte|sakti|wapas|chahta|chahti|dobara|theek|kyunki|lekin|matlab|accha|acha|"
+    r"yeh|ye|woh|wo|iska|iski|uska|uski|unka|humein|hum|tum|tera|kaun|kaunsa|kaunsi|kis|kisi|jab|tab|agar)\b", re.I)
 
 REPLY_IN = {("english", "latin"): "English",
             ("hindi", "devanagari"): "Hindi in Devanagari script (हिंदी)",

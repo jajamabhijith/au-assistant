@@ -69,6 +69,47 @@ def incremental_note(question: str, sources: list[dict]) -> str:
             "apply one slab's rate to the whole balance.")
 
 
+DAYS_Q = re.compile(r"(\d{1,4})\s*(days?|din|दिन)\b", re.I)
+MONTH_DAYS = 30.4375                                  # average month; boundaries within BOUNDARY_DAYS get a caution
+BOUNDARY_DAYS = 4
+
+
+def label_days(side: str) -> float | None:
+    """'30 Months 1 Day' -> 914.1; '1 Month 15 Days' -> 45.4; '7 Days' -> 7; '5 Years' -> 1826."""
+    m = re.findall(r"(\d+)\s*(years?|months?|days?)", side, re.I)
+    if not m:
+        return None
+    total = 0.0
+    for n, unit in m:
+        u = unit.lower()
+        total += int(n) * (365.25 if u.startswith("year") else MONTH_DAYS if u.startswith("month") else 1)
+    return total
+
+
+def days_note(question: str, sources: list[dict]) -> str:
+    """Dec 19 re-run (B336): '1000 days' was answered from the 24-30 month slab; 1000 days is ~32.9 months, in
+    '30 Months 1 Day to 36 Months'. Days are converted here, in code."""
+    notes = []
+    labels = slab_labels(sources)
+    for n in dict.fromkeys(int(x) for x, _ in DAYS_Q.findall(question or "")):
+        for lab in labels:
+            parts = re.split(r"\s+to\s+(?:less\s+than\s+)?", lab, flags=re.I)
+            if len(parts) != 2:
+                continue
+            lo, hi = label_days(parts[0]), label_days(parts[1])
+            if lo is None or hi is None or not lo - 1 <= n <= hi:     # -1: 'N Months 1 Day' follows 'N Months'
+                continue
+            note = (f"TENURE NOTE (computed from the SOURCES): {n} days is about {n / MONTH_DAYS:.1f} months, which falls "
+                    f"in the slab '{lab}' - give that slab's rate from each table as THE answer.")
+            fuzzy = [b for b, side in ((lo, parts[0]), (hi, parts[1])) if re.search(r"month|year", side, re.I)]
+            if any(abs(n - b) <= BOUNDARY_DAYS for b in fuzzy):          # month edges depend on the calendar
+                note += (" It is within a few days of the slab's edge, so add that the exact slab depends on the "
+                         "deposit's dates and the bank confirms it.")
+            notes.append(note)
+            break
+    return "\n".join(notes[:2])
+
+
 def slab_notes(question: str, sources: list[dict]) -> str:
-    notes = [n for n in (tenure_note(question, sources), incremental_note(question, sources)) if n]
+    notes = [n for n in (tenure_note(question, sources), days_note(question, sources), incremental_note(question, sources)) if n]
     return ("\n\n" + "\n".join(notes)) if notes else ""

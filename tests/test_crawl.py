@@ -58,3 +58,36 @@ def test_fetch_does_not_retry_404():
     f = fetcher([404, 200])
     r = f.get("https://www.au.bank.in/x")
     assert r.status == 404 and not r.ok and f.client.calls == 1
+
+
+def test_fetch_does_not_retry_403():
+    f = fetcher([403, 200])
+    r = f.get("https://www.au.bank.in/x")
+    assert r.status == 403 and f.client.calls == 1
+
+
+def test_block_guard_stops_after_refusals_in_a_row():
+    import pytest
+
+    from ingest.fetcher import BlockGuard, SiteRefusing
+    g = BlockGuard(limit=3)
+    for s in (403, 403, 200, 403, None, 403):          # a success resets; a network error doesn't count
+        g.see(s)
+    with pytest.raises(SiteRefusing, match="blocking automated requests"):
+        g.see(429)
+
+
+def test_crawler_name_is_honest():
+    from core.config import load_settings
+    ua = load_settings().user_agent
+    assert "Mozilla" not in ua or "CRAWL_USER_AGENT" in __import__("os").environ
+
+
+def test_robots_rules_skip_disallowed():
+    from ingest.crawl import robots_rules
+    body = b"User-agent: *\nAllow: /\n\nUser-agent: Wget\nDisallow: /\n\nUser-agent: *\nDisallow: /sample-homepage\n"
+    f = Fetcher("UA", delay_s=0, client=SimpleNamespace(get=lambda url: SimpleNamespace(
+        status_code=200, url=url, headers={"content-type": "text/plain"}, content=body)), sleep=lambda s: None)
+    rp = robots_rules(f, "https://www.au.bank.in")
+    assert rp.can_fetch("AU-Website-Assistant-Crawler", "https://www.au.bank.in/interest-rates/fd")
+    assert not rp.can_fetch("Wget", "https://www.au.bank.in/interest-rates/fd")
