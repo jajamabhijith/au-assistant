@@ -177,9 +177,14 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
         if app.state.scheduler:
             app.state.scheduler.stop()
 
+    # production shows customers only the widget: no interactive API docs and no demo page unless asked for
+    prod = getattr(settings, "env", os.environ.get("APP_ENV", "dev")) == "prod"
+    show_dev_pages = not prod or os.environ.get("SHOW_DEV_PAGES", "") == "1"
     app = FastAPI(title="AU Bank website assistant API", version="1.0",
                   description="Grounded answers about AU Small Finance Bank from its public website, with sources.",
-                  lifespan=lifespan)
+                  lifespan=lifespan, docs_url="/docs" if show_dev_pages else None,
+                  redoc_url="/redoc" if show_dev_pages else None,
+                  openapi_url="/openapi.json" if show_dev_pages else None)
     origins = (settings.allowed_origins if settings else None) or _origins()
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"],
                        allow_headers=["Content-Type", "X-Request-ID"], expose_headers=["X-Request-ID"])
@@ -402,7 +407,7 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
             text = await asyncio.wait_for(asyncio.to_thread(stt_.transcribe, bytes(audio), mime, language),
                                           timeout=VOICE_TIMEOUT_S)
         except Exception as e:
-            log_event(app.state.log, "voice_failed", error=f"{type(e).__name__}: {str(e)[:120]}", bytes=len(audio))
+            log_event(app.state.log, "voice_failed", error=f"{type(e).__name__}: {str(e)[:500]}", bytes=len(audio))
             raise HTTPException(502, detail="Couldn't convert the speech - please try again or type.") from None
         log_event(app.state.log, "voice", bytes=len(audio), chars=len(text), language=language,
                   ms=int((time.monotonic() - t0) * 1000))                    # never the text itself
@@ -412,7 +417,7 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
     async def config(request: Request, language: Literal["english", "hindi", "hinglish"] = "english"):
         """Widget settings for one interface language: text, suggested questions, guided journeys, limits."""
         voice = getattr(request.app.state, "stt", None) is not None
-        return JSONResponse(widget_config(language, MAX_CHARS, voice), headers={"Cache-Control": "public, max-age=300"})
+        return JSONResponse(widget_config(language, MAX_CHARS, voice), headers={"Cache-Control": "public, max-age=60"})
 
     @app.get("/health", tags=["ops"])
     async def health():
@@ -460,6 +465,8 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
 
     # static files: the widget script and a demo host page (in production a CDN can serve widget/ instead)
     for path, folder, html in (("/widget", "widget", False), ("/demo", "demo", True), ("/admin-assets", "admin", False)):
+        if folder == "demo" and not show_dev_pages:
+            continue
         if (ROOT / folder).is_dir():
             app.mount(path, StaticFiles(directory=ROOT / folder, html=html), name=folder)
 

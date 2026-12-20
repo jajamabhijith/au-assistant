@@ -47,17 +47,48 @@ def make_embedder(s: Settings, pace: bool = False) -> Embedder:
     raise ProviderError(f"Embedding provider '{s.embed_provider}' is not known (gemini | bedrock | stub)")
 
 
-def make_speech(s: Settings) -> SpeechToText | None:
-    """None = no server speech-to-text (the widget then uses the browser's own recognition, if any)."""
-    if s.stt_provider in ("", "off", "browser"):
-        return None
-    if s.stt_provider == "groq":
+class FallbackSpeech:
+    """Speech to text through several providers in order: the first that returns gives the text (Dec 20: Gemini first,
+    then Groq Whisper). If all fail, the API answers 502 and the widget
+    switches to the browser's own recognition."""
+
+    def __init__(self, providers: list):
+        self.providers = providers
+
+    def transcribe(self, audio: bytes, mime_type: str, language_hint: str | None = None) -> str:
+        errors = []
+        for p in self.providers:
+            try:
+                return p.transcribe(audio, mime_type, language_hint)
+            except Exception as e:                      # quota, refused key, timeout, unsupported audio ...
+                errors.append(f"{type(p).__name__}: {str(e)[-180:]}")     # the end holds the reason
+        raise ProviderError("speech: every provider failed - " + " | ".join(errors))
+
+
+def one_speech(name: str, s: Settings):
+    if name == "groq":
         from core.providers.whisper_groq import GroqWhisper
         if not s.groq_api_keys:
             return None
+        model = s.stt_model if not s.stt_model.startswith("gemini") else "whisper-large-v3-turbo"
         return GroqWhisper(s.groq_api_keys, s.llm_base_url if "groq" in s.llm_base_url else "https://api.groq.com/openai/v1",
-                           s.stt_model, timeout_s=s.request_timeout_s)
-    raise ProviderError(f"Speech provider '{s.stt_provider}' is not available yet (transcribe: added with sandbox access)")
+                           model, timeout_s=s.request_timeout_s)
+    if name == "gemini":
+        from core.providers.gemini_speech import GeminiSpeech
+        if not s.gemini_api_keys:
+            return None
+        return GeminiSpeech(s.gemini_api_keys, s.stt_model if s.stt_model.startswith("gemini") else "gemini-3.5-flash-lite")
+    raise ProviderError(f"Speech provider '{name}' is not known (groq | gemini | off)")
+
+
+def make_speech(s: Settings) -> SpeechToText | None:
+    """STT_PROVIDER: one provider or a list in fallback order ('gemini,groq', the default). None = no server
+    speech-to-text (the widget then uses the browser's own recognition, if any)."""
+    names = [n.strip() for n in (s.stt_provider or "").split(",") if n.strip() and n.strip() not in ("off", "browser")]
+    providers = [p for p in (one_speech(n, s) for n in names) if p is not None]
+    if not providers:
+        return None
+    return providers[0] if len(providers) == 1 else FallbackSpeech(providers)
 
 
 def make_ocr(s: Settings) -> OCR:

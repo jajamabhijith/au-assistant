@@ -40,5 +40,5 @@ class GroqWhisper:
         extra = {"language": LANGUAGE[language_hint]} if language_hint in LANGUAGE else {}
         r = call_with_keys(self.pool, lambda key: self._client(key).audio.transcriptions.create(
             file=(f"question.{EXT.get(mime, 'webm')}", audio, mime), model=self.model, prompt=PROMPT,
-            response_format="json", temperature=0, **extra), "speech", max_wait_s=10.0)
+            response_format="json", temperature=0, **extra), "speech", max_wait_s=2.0)   # then the next provider
         return (getattr(r, "text", "") or "").strip()

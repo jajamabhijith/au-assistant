@@ -22,7 +22,7 @@
   if (typeof window === "undefined" || !window.customElements) return;
   if (customElements.get("au-assistant")) return;
 
-  const VERSION = "1.1.2";
+  const VERSION = "1.1.5";
   const STORE_PREFIX = "au-assistant:";
   const LANG_TAG = { english: "en", hindi: "hi", hinglish: "hi-Latn" };     // for screen-reader pronunciation
   const MAX_SAVED = 30;                    // messages kept for the tab (sessionStorage), so a page change keeps the chat
@@ -135,6 +135,7 @@
   .mic svg { width: 20px; height: 20px; }
   .mic[aria-pressed="true"] { background: #b91c1c; border-color: #b91c1c; color: #fff; animation: pulse 1.2s infinite; }
   .mic:disabled { opacity: .55; cursor: wait; }
+  .mic.waiting[aria-pressed="true"] { background: #4b5563; border-color: #4b5563; animation: none; cursor: progress; }
   .icon-btn[aria-pressed="true"] { background: rgba(255,255,255,.2); }
   .disclaimer { font-size: 12px; color: var(--au-muted); padding: 0 12px 10px; background: var(--au-bg); margin: 0; }
 
@@ -422,13 +423,18 @@
     // "": no microphone button
     voiceMode() {
       if (typeof navigator === "undefined") return "";
-      if (this.cfg?.features?.voice && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) return "server";
+      if (this.cfg?.features?.voice && !this._serverVoiceDown && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) return "server";
       return (window.SpeechRecognition || window.webkitSpeechRecognition) ? "browser" : "";
     }
 
     toggleVoice() {
       if (this.voice === "recording") return this.stopVoice(false);
-      if (this.voice || this.busy) return;
+      if (this.voice === "transcribing") {          // a second press while the text is coming: cancel
+        if (this._voiceAbort) this._voiceAbort.abort();
+        this.stopVoice(true);
+        return this.setVoice("", "");
+      }
+      if (this.busy) return;
       this.stopSpeaking();
       if (this.voiceMode() === "server") this.startRecording(); else this.startRecognition();
     }
@@ -465,17 +471,32 @@
       this.recorder = null;
       this.setVoice("transcribing", this.s.transcribing);
       let text = "";
+      const abort = new AbortController();
+      this._voiceAbort = abort;
+      const limit = setTimeout(() => abort.abort(), 25000);    // never leave the button waiting for long
       try {
         const r = await fetch(`${this.apiBase}/v1/voice/transcribe?language=${encodeURIComponent(this.language)}`,
-          { method: "POST", headers: { "Content-Type": blob.type || "audio/webm" }, body: blob });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          { method: "POST", headers: { "Content-Type": blob.type || "audio/webm" }, body: blob, signal: abort.signal });
+        if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status });
         text = ((await r.json()).text || "").trim();
       } catch (e) {
+        clearTimeout(limit);
+        this._voiceAbort = null;
+        if (this.voice !== "transcribing") return;        // cancelled by the user
+        // server speech-to-text off or failing (502/503): from now on use the browser's own recognition, if any
+        if ([502, 503].includes(e && e.status) && (window.SpeechRecognition || window.webkitSpeechRecognition)) {
+          this._serverVoiceDown = true;
+          this.setVoice("", this.s.voice_retry || this.s.voice_error);
+          return;
+        }
         this.setVoice("", this.s.voice_error);
         return;
       }
+      clearTimeout(limit);
+      this._voiceAbort = null;
+      if (this.voice !== "transcribing") return;          // cancelled while the text was on its way
       this.setVoice("", "");
-      if (text) this.ask(text); else this.announce(this.s.voice_error);
+      if (text) this.heard(text); else this.announce(this.s.voice_error);
     }
 
     startRecognition() {
@@ -492,11 +513,24 @@
         this.recorder = null;
         if (rec._cancelled) return;
         this.setVoice("", heard ? "" : (rec._error === "not-allowed" ? this.s.mic_denied : this.s.voice_error));
-        if (heard) this.ask(heard);
+        if (heard) this.heard(heard);
       };
       this.recorder = rec;
       try { rec.start(); } catch (e) { this.recorder = null; return this.announce(this.s.voice_error); }
       this.setVoice("recording", this.s.listening);
+    }
+
+    // the recognised text goes into the input box for the customer to check and send: speech recognition can mishear,
+    // and a model can even "hear" a question in silence - nothing is asked without the customer seeing it first
+    heard(text) {
+      requestAnimationFrame(() => {
+        const el = this.root.querySelector('[data-key="input"]');
+        if (!el) return this.ask(text);
+        el.value = text;
+        el.focus();
+        try { el.setSelectionRange(text.length, text.length); } catch (e) { /* search inputs */ }
+        this.announce(this.s.voice_check || "");
+      });
     }
 
     stopVoice(cancel) {
@@ -569,8 +603,10 @@
       if (!this.voiceMode()) return "";
       const s = this.s;
       const rec = this.voice === "recording";
-      return `<button class="mic" type="button" data-act="mic" data-key="mic" aria-pressed="${rec}" ${this.voice === "transcribing" || this.busy ? "disabled" : ""}
-        aria-label="${esc(rec ? s.voice_stop : s.voice_start)}" title="${esc(rec ? s.voice_stop : s.voice_start)}">${rec ? ICON.stop : ICON.mic}</button>`;
+      const wait = this.voice === "transcribing";                    // pressing it now cancels
+      const label = rec ? s.voice_stop : wait ? (s.voice_cancel || s.voice_stop) : s.voice_start;
+      return `<button class="mic${wait ? " waiting" : ""}" type="button" data-act="mic" data-key="mic" aria-pressed="${rec || wait}" ${this.busy && !this.voice ? "disabled" : ""}
+        aria-label="${esc(label)}" title="${esc(label)}">${rec || wait ? ICON.stop : ICON.mic}</button>`;
     }
 
     // ---------- internals ----------

@@ -58,7 +58,7 @@ class Settings:
     embed_model: str = "gemini-embedding-001"
     embed_dim: int = 768
     gemini_api_keys: list[str] = field(default_factory=list, repr=False)
-    stt_provider: str = "groq"                 # groq (Whisper) | off (browser recognition only) | transcribe (finals)
+    stt_provider: str = "gemini,groq"          # fallback order; groq (Whisper) | gemini | off (browser only)
     stt_model: str = "whisper-large-v3-turbo"
     # retrieval and answering
     top_k: int = 6
@@ -107,7 +107,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         embed_model=os.environ.get("EMBED_MODEL", "gemini-embedding-001"),
         embed_dim=_int("EMBED_DIM", 768),
         gemini_api_keys=_list("GEMINI_API_KEYS"),
-        stt_provider=os.environ.get("STT_PROVIDER", "groq").lower(),
+        stt_provider=os.environ.get("STT_PROVIDER", "gemini,groq").lower(),
         stt_model=os.environ.get("STT_MODEL", "whisper-large-v3-turbo"),
         top_k=_int("TOP_K", 6),
         candidates=_int("CANDIDATES", 40),

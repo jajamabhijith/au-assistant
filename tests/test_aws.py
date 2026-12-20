@@ -161,3 +161,22 @@ def test_ready_without_keys_on_bedrock():
     with TestClient(create_app(s, FakeAssistant(), FakeStore(), MemoryCache(), MemoryLimiter())) as c:
         r = c.get("/ready").json()
     assert r["llm_keys"] and r["embedding_keys"]
+
+
+def test_prod_hides_docs_and_demo(monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    from api.app import create_app
+    from api.support import MemoryCache, MemoryLimiter
+    from tests.test_api import FakeAssistant, FakeStore
+    monkeypatch.delenv("SHOW_DEV_PAGES", raising=False)
+    s = SimpleNamespace(log_level="WARNING", env="prod", redis_url="", allowed_origins=[], llm_provider="bedrock",
+                        embed_provider="bedrock", groq_api_keys=[], gemini_api_keys=[])
+    c = TestClient(create_app(s, FakeAssistant(), FakeStore(), MemoryCache(), MemoryLimiter()))
+    assert c.get("/docs").status_code == 404 and c.get("/demo/").status_code == 404
+    assert c.get("/widget/au-assistant.js").status_code == 200
+    monkeypatch.setenv("SHOW_DEV_PAGES", "1")
+    c = TestClient(create_app(s, FakeAssistant(), FakeStore(), MemoryCache(), MemoryLimiter()))
+    assert c.get("/docs").status_code == 200
