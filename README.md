@@ -12,6 +12,9 @@ and PDFs** - in English, Hindi and Hinglish, by text or voice, embeddable on any
 - Cloud-agnostic: runs locally on Docker with free providers; on AWS with Bedrock, RDS and ECS by configuration
   (docs/AWS.md).
 
+**Live demo:** https://steps-potter-correction-curves.trycloudflare.com/demo/ - served from my PC through a Cloudflare
+tunnel (HTTPS), answers by Gemini Flash on the Dec 6 snapshot; available while the PC is on. Video: see the submission.
+
 ## How it works
 
 ```
