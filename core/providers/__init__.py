@@ -23,7 +23,10 @@ def make_llm(s: Settings) -> LLM:
             raise ProviderError("LLM: no API keys configured (GROQ_API_KEYS)")
         return OpenAICompatibleLLM(s.groq_api_keys, s.llm_base_url, s.llm_model, s.llm_fast_model,
                                    timeout_s=s.request_timeout_s, provider=s.llm_provider)
-    raise ProviderError(f"LLM provider '{s.llm_provider}' is not available yet (bedrock: added with sandbox access)")
+    if s.llm_provider == "bedrock":
+        from core.providers.bedrock import BedrockLLM
+        return BedrockLLM(s.aws_region, s.llm_model, s.llm_fast_model, timeout_s=s.request_timeout_s)
+    raise ProviderError(f"LLM provider '{s.llm_provider}' is not known (groq | openai | bedrock | stub)")
 
 
 def make_embedder(s: Settings, pace: bool = False) -> Embedder:
@@ -38,7 +41,10 @@ def make_embedder(s: Settings, pace: bool = False) -> Embedder:
         # pace=True for bulk indexing: ~75 texts/min per key on the free tier
         return GeminiEmbedder(s.gemini_api_keys, s.embed_model, s.embed_dim,
                               pause_s=16.0 / max(len(s.gemini_api_keys), 1) if pace else 0.0)
-    raise ProviderError(f"Embedding provider '{s.embed_provider}' is not available yet")
+    if s.embed_provider == "bedrock":
+        from core.providers.bedrock import BedrockEmbedder
+        return BedrockEmbedder(s.aws_region, s.embed_model, s.embed_dim)
+    raise ProviderError(f"Embedding provider '{s.embed_provider}' is not known (gemini | bedrock | stub)")
 
 
 def make_speech(s: Settings) -> SpeechToText | None:
@@ -58,4 +64,7 @@ def make_ocr(s: Settings) -> OCR:
     if s.ocr_provider == "tesseract":
         from core.providers.ocr_tesseract import TesseractOCR
         return TesseractOCR(s.tesseract_cmd)
-    raise ProviderError(f"OCR provider '{s.ocr_provider}' is not available yet (textract: added with sandbox access)")
+    if s.ocr_provider == "textract":
+        from core.providers.bedrock import TextractOCR
+        return TextractOCR(s.aws_region)
+    raise ProviderError(f"OCR provider '{s.ocr_provider}' is not known (tesseract | textract)")

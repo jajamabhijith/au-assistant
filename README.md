@@ -1,48 +1,99 @@
-# AU Bank conversational search assistant
+# AU Bank website assistant (UC1 - AI Discovery, Conversational Search)
 
-Grounded, cited answers to customer questions about AU Small Finance Bank, from the bank's own public website -
-in English, Hindi and Hinglish, by text or voice.
+Grounded, cited answers to customer questions about AU Small Finance Bank, **only from the bank's own public website
+and PDFs** - in English, Hindi and Hinglish, by text or voice, embeddable on any page as a chat button or a search bar.
 
-## Layout
+- Every answer cites its sources with their effective date; figures are checked against the sources in code before
+  the answer is shown (unverified text is never displayed).
+- Personal data (account, card, Aadhaar, PAN, phone, email, UPI, OTP) is masked before it reaches the model, logs or
+  storage. No investment advice; account actions are handed to the official channel.
+- Prompt-injection and fraud attempts are blocked in code first, then by the model's rules.
+- The index refreshes daily; a failed refresh never replaces the working index.
+- Cloud-agnostic: runs locally on Docker with free providers; on AWS with Bedrock, RDS and ECS by configuration
+  (docs/AWS.md).
+
+## How it works
+
+```
+website + PDFs --crawl--> extract (HTML tables, PDFs, OCR) --> chunks with headers --> embeddings --> index version N
+                                                                                     (checked, then activated)
+question --> understand (mask PII, language, guard, rewrite) --> route --> hybrid search --> generate --> verify --> answer
+                                                                (FAQ/fixed)  (meaning + keywords        (numbers/dates   + sources
+                                                                              + rate tables, RRF)        vs sources;     + follow-ups
+                                                                                                         retry/repair)
+```
+The answer pipeline is a LangGraph state graph (`core/assistant/graph.py`, diagram `docs/pipeline.mmd`).
+
 | Folder | What |
 |---|---|
-| `core/` | shared code: settings, API key pools, model providers, search, guards, prompts |
-| `ingest/` | crawler, extraction (HTML, tables, PDFs, OCR), chunking, embedding, indexing, daily refresh |
-| `api/` | answer API (`/v1/chat`, streaming) and admin API |
-| `widget/` | embeddable web component (script tag / npm) |
-| `admin/` | admin console (refresh, crawl status, failures, config rollback) |
-| `eval/` | benchmark questions, runner, reports |
-| `infra/` | Docker Compose (local), AWS templates |
-| `db/` | Postgres + pgvector schema |
-| `docs/` | runbook, API docs, limitations |
+| `core/` | settings, providers (Groq, Gemini, Bedrock, stubs), key pools, search and ranking, guards, prompts, answer pipeline |
+| `ingest/` | discover, crawl, PDFs (text + OCR), dedup, chunk, embed, activate, refresh, conflict/stale report |
+| `api/` | HTTP API, admin API, jobs, daily scheduler, security monitor |
+| `widget/` | `<au-assistant>` web component (script tag or npm), voice in and out |
+| `admin/` | admin console (refresh jobs, crawl failures, feedback, prompt versions, security) |
+| `eval/` | question bank (340), red team (55), runner, LLM judge, calibration, load test, `all_answers.xlsx` |
+| `config/` | non-secret settings per environment: `dev.env`, `test.env`, `prod.env` |
+| `infra/aws/` | CloudFormation: ECS Fargate + ALB, RDS PostgreSQL + pgvector, Secrets Manager, nightly refresh |
+| `db/` | schema (PostgreSQL 16 + pgvector) |
+| `docs/` | API, runbook, AWS deployment, limitations, results |
 
-## Modules (Day 1)
-| Module | What it does | From the prototype |
-|---|---|---|
-| `core/config.py` | settings from environment / `.env` | `config.py` |
-| `core/keypool.py` | rotates API keys, rests rate-limited ones, parks keys at their daily limit | new |
-| `core/providers/` | interfaces: `LLM`, `Embedder`, `SpeechToText`, `OCR`, `SearchIndex`; Groq (OpenAI-compatible) LLM with model fallback and empty-answer retry; Gemini embeddings with batching and pacing | `basic_rag.py` |
-| `core/masking.py` | personal-data masking (account, card + Luhn, Aadhaar, PAN, phone, email, UPI, OTP/PIN) | Fix 8 |
-| `core/language.py` | language and script detection, follow-ups keep the conversation's language | Fix 4 |
-| `core/dates.py` | effective dates ('w.e.f. 10th June, 2026', '07-Dec-26', '01.09.2026') | Fix 3 |
-| `core/classify.py` | content type from URL (rates, charges, support, policy, blog, ...) | Fix 3 |
-| `core/ranking.py` | Reciprocal Rank Fusion, source priority, named-product boost, per-page cap | Fixes 5-6 |
-| `core/prompts.py` | system prompt (11 rules), rewrite prompt, source formatting | Fixes 4, 7 |
-| `ingest/extract.py` | AEM-aware HTML extraction; fee page labelled per account | Fix 1 |
-| `ingest/chunking.py` | structure-aware chunks with context headers | Fixes 2-3 |
+## Run locally
 
-## Run locally (Day 1)
-```
-docker compose up -d                     # Postgres + pgvector, Redis
-python -m venv .venv && .venv\Scripts\activate
+Needs Python 3.12, Docker, a Groq key and a Gemini key (free tiers work; see Limitations for capacity).
+
+```powershell
+docker compose up -d                         # PostgreSQL + pgvector on port 5433 (Redis optional)
+python -m venv .venv; .venv\Scripts\activate
 pip install -r requirements.txt
-copy .env.example .env                   # fill in: Groq keys, Gemini keys, database password, admin key
-python scripts/check_setup.py --keys
-pytest -q
+copy .env.example .env                       # fill in: GROQ_API_KEYS, GEMINI_API_KEYS, POSTGRES_PASSWORD, ADMIN_API_KEY
+python scripts/check_setup.py --keys         # checks database and keys
+python -m ingest.refresh full                # first index: discover, crawl, PDFs, chunk, embed, activate (~1 h)
+uvicorn api.app:app --port 8000
 ```
+- Demo page with the widget: http://localhost:8000/demo/
+- Admin console: http://localhost:8000/admin (key = `ADMIN_API_KEY`)
+- API docs (OpenAPI): http://localhost:8000/docs - and docs/API.md
+- Terminal chat: `python -m api.ask`
 
-Providers are configuration, not code: the same app runs on Groq + Gemini locally and on AWS Bedrock in production.
+Embed on a page:
+```html
+<script src="https://YOUR-API/widget/au-assistant.js" defer></script>
+<au-assistant api-base="https://YOUR-API"></au-assistant>                     <!-- chat button -->
+<au-assistant mode="searchbar" api-base="https://YOUR-API"></au-assistant>    <!-- search bar -->
+```
+More: widget/README.md.
+
+## Configuration
+
+`APP_ENV` (`dev` | `test` | `prod`) picks `config/<env>.env`. Priority: real environment > `.env` > profile > code
+defaults. Secrets only in `.env` (local) or Secrets Manager (AWS). Main settings (all in `.env.example`):
+
+| Setting | Meaning |
+|---|---|
+| `LLM_PROVIDER`, `LLM_MODEL`, `LLM_FAST_MODEL` | `groq` / `openai` (any OpenAI-compatible) / `bedrock` / `stub`; gpt-oss-120b answers, 20b rewrites |
+| `EMBED_PROVIDER`, `EMBED_MODEL`, `EMBED_DIM` | `gemini` (768) / `bedrock` (Cohere multilingual, 1024) / `stub` |
+| `GROQ_API_KEYS`, `GEMINI_API_KEYS` | comma-separated; rotated by a key pool that rests rate-limited keys |
+| `ADMIN_API_KEY` | required for the admin console |
+| `ALLOWED_ORIGINS` | sites allowed to embed the widget |
+| `REFRESH_DAILY_AT`, `REFRESH_UTC_OFFSET`, `REFRESH_PRESET` | in-process daily refresh (e.g. `03:00`, `+05:30`, `full`) |
+| `ANSWER_THREADS` | answers in progress per process (default 64) |
+| `REDIS_URL` | optional shared cache and rate limits |
+
+## Evaluation
+
+```powershell
+python -m eval.run --tests eval\bank.json --split dev --pause 20     # answers -> eval/results/<time>/ + all_answers.xlsx
+python -m eval.run --tests eval\redteam.json --pause 20              # safety set
+python -m eval.combine pack --unjudged                               # batches for the LLM judge (Claude)
+python -m eval.combine judge                                         # verdicts into all_answers.xlsx + agreement
+python -m eval.combine trust                                         # judge vs your verdicts
+python -m eval.calibrate                                             # evidence-threshold calibration
+python -m eval.load                                                  # load test, model stubbed (no quota used)
+```
+Results: docs/results/RESULTS.md. Known limits: docs/LIMITATIONS.md.
 
 ## Tests
-`pytest -q` runs 79 unit tests: masking, language detection, dates, content types, ranking, chunking, extraction,
-prompts, settings, key pools and providers (with fake clients - no API calls, no keys needed).
+
+`python -m pytest -q` - about 440 unit tests (providers with fake clients, masking, language, guards, search and
+ranking, slabs, fee matrix, graph, API, admin, jobs, scheduler, voice, eval tools, AWS adapters and template). No
+keys or network needed. `ruff check .` for lint.

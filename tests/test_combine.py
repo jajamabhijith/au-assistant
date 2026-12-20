@@ -1,254 +1,91 @@
-"""
-ALL answers in ONE sheet (Dec 20): eval/all_answers.xlsx. Every eval/results/<run>/results.jsonl, one row per
-question - the LATEST answer wins (runs are read in time order). Errors only show when a question never got an
-answer. eval.run rebuilds it automatically after every run; verdicts typed into the sheet are kept as long as the
-answer is the same (same run).
-
-    python -m eval.combine                         rebuild eval/all_answers.xlsx
-    python -m eval.combine pack                    Claude-judge batches of the questions you graded (latest answers)
-                                                   -> eval/results/judge/sheet/batch_NN.md
-    python -m eval.combine pack --ids B001,B002    or of any questions
-    (Claude Code: judge each batch_NN.md following eval/JUDGE_PROMPT.md -> eval/results/judge/sheet/sheet_NN.csv)
-    python -m eval.combine trust                   your verdicts vs the judge's in the sheet (read-only)
-    python -m eval.combine judge                   verdicts from sheet_*.csv -> judge columns of the sheet, plus
-                                                   agreement with your verdicts on the same answers
-
-Columns: the question, the answer, its sources, which run it came from, and - only when they graded THIS answer -
-your verdict (review.xlsx in the same run) and Claude's verdict (judge/verdicts_*.csv, or rerun_*.csv for the
-20261219-2308 re-run).
-"""
-
-import glob
 import json
-import sys
-from pathlib import Path
 
-HERE = Path(__file__).parent
-RESULTS = HERE / "results"
-RERUN = "20261219-2308"
+from eval.combine import combine
 
 
-def runs(root: Path = RESULTS) -> list[Path]:
-    return sorted(p.parent for p in root.glob("2026*/results.jsonl"))
+def write_run(root, name, rows):
+    d = root / name
+    d.mkdir(parents=True)
+    (d / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
 
 
-def latest_answers(folders: list[Path]) -> dict:
-    out = {}
-    for f in folders:
-        for line in (f / "results.jsonl").read_text(encoding="utf-8").splitlines():
-            if not line.strip():
-                continue
-            r = json.loads(line)
-            r["_run"] = f.name
-            ok = r.get("status") not in ("error", "unavailable") and (r.get("answer") or "").strip()
-            if ok or r["id"] not in out:                  # an error never replaces a real answer
-                out[r["id"]] = r
-    return out
-
-
-def judge_verdicts(root: Path = RESULTS / "judge") -> tuple[dict, dict]:
-    from eval.judge import parse_verdicts
-    first, rerun = {}, {}
-    for pattern, into in (("verdicts_*.csv", first), ("rerun_*.csv", rerun)):
-        for f in sorted(glob.glob(str(root / pattern))):
-            into.update(parse_verdicts(Path(f).read_text(encoding="utf-8-sig")))
-    return first, rerun
-
-
-SHEET = HERE / "all_answers.xlsx"
-KEEP = ("your_verdict", "judge_verdict", "judge_notes")
-
-
-def sheet_rows(path: Path = SHEET) -> dict:
-    """{id: row dict} from the sheet as it is now ({} if there is none yet)."""
-    if not path.exists():
-        return {}
+def test_latest_answer_wins_and_verdicts_match_the_answer(tmp_path):
     from openpyxl import load_workbook
-    ws = load_workbook(path, read_only=True).worksheets[0]
-    it = ws.iter_rows(values_only=True)
-    head = [str(h or "") for h in next(it)]
-    return {str(r[0]): dict(zip(head, r, strict=False)) for r in it if r and r[0]}
-
-
-def combine(root: Path = RESULTS, out: Path = SHEET) -> str:
-    from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Font
-
-    from eval.judge import person_verdicts
-    folders = runs(root)
-    answers = latest_answers(folders)
-    people = person_verdicts([str(f / "review.xlsx") for f in folders if (f / "review.xlsx").exists()])
-    first, rerun = judge_verdicts(root / "judge")
-    before = sheet_rows(out)                              # verdicts typed or written into the sheet are kept
-    tests = {}
-    for name in ("bank.json", "redteam.json"):
-        if (HERE / name).exists():
-            tests.update({t["id"]: t for t in json.loads((HERE / name).read_text(encoding="utf-8"))})
-
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "answers"
-    head = ["id", "split", "category", "language", "question", "answer", "status", "route", "sources", "latency_ms",
-            "run", "your_verdict", "judge_verdict", "judge_notes"]
-    ws.append(head)
-    counts = {"answered": 0, "error": 0, "person": 0, "judge": 0}
-    for qid in sorted(answers):
-        r, t = answers[qid], tests.get(qid, {})
-        p = people.get(qid)
-        mine = p["verdict"] if p and Path(p["folder"]).name == r["_run"] else ""     # graded THIS answer only
-        j = rerun.get(qid) if r["_run"] == RERUN else first.get(qid)               # the verdict on THIS answer
-        old = before.get(qid) or {}
-        if old.get("run") == r["_run"]:                                              # same answer as in the sheet
-            mine = str(old.get("your_verdict") or "").strip() or mine
-            if str(old.get("judge_verdict") or "").strip():
-                v = str(old["judge_verdict"]).split()[0]
-                j = {"verdict": v, "stale": "y" if "stale" in str(old["judge_verdict"]) else "",
-                     "notes": str(old.get("judge_notes") or "")}
-        err = r.get("status") in ("error", "unavailable") or not (r.get("answer") or "").strip()
-        counts["error" if err else "answered"] += 1
-        counts["person"] += bool(mine)
-        counts["judge"] += bool(j)
-        ws.append([qid, t.get("split", ""), t.get("category", r.get("category", "")), t.get("language", ""),
-                   r.get("question", ""), r.get("answer", "") or r.get("error", ""), r.get("status", ""),
-                   r.get("route", ""), "\n".join(s.get("url", "") for s in r.get("sources") or []),
-                   r.get("latency_ms"), r["_run"], mine,
-                   (j["verdict"] + (" (stale)" if j.get("stale") == "y" else "")) if j else "",
-                   j["notes"] if j else ""])
-    for col, w in zip("ABCDEFGHIJKLMN", (7, 8, 14, 9, 45, 80, 11, 10, 45, 9, 15, 10, 14, 50), strict=True):
-        ws.column_dimensions[col].width = w
-    for cell in ws[1]:
-        cell.font = Font(bold=True)
-    for row in ws.iter_rows(min_row=2):
-        for cell in row:
-            cell.alignment = Alignment(wrap_text=True, vertical="top")
-    ws.freeze_panes = "B2"
-    ws.auto_filter.ref = ws.dimensions
-    out.parent.mkdir(parents=True, exist_ok=True)
-    wb.save(out)
-    asked = {t for t, v in tests.items() if t.startswith("B")}
-    never = sorted(asked - set(answers))
-    return (f"{len(answers)} questions from {len(folders)} runs ({', '.join(f.name for f in folders)})\n"
-            f"answered {counts['answered']}, errors {counts['error']} | your verdict on {counts['person']}, "
-            f"judge verdict on {counts['judge']}\n"
-            f"bank questions not asked yet: {len(never)}\nsaved {out}")
-
-
-def graded_ids(root: Path = RESULTS, sheet: Path = SHEET) -> list[str]:
-    """Every question you gave a verdict on - in any run's review.xlsx or in the sheet."""
-    from eval.judge import person_verdicts
-    ids = set(person_verdicts([str(f / "review.xlsx") for f in runs(root) if (f / "review.xlsx").exists()]))
-    ids |= {i for i, r in sheet_rows(sheet).items() if str(r.get("your_verdict") or "").strip()}
-    return sorted(ids)
-
-
-def pack(ids: list[str], root: Path = RESULTS, out: Path = RESULTS / "judge" / "sheet", batch: int = 20,
-         fetch=None) -> list[Path]:
-    """Judge batches of the LATEST answers of these questions (no verdicts inside - the judge grades blind)."""
-    from eval.judge import pack_rows
-    answers = latest_answers(runs(root))
-    rows = [answers[i] for i in sorted(ids) if i in answers and (answers[i].get("answer") or "").strip()
-            and answers[i].get("status") not in ("error", "unavailable")]
-    return pack_rows(rows, batch, fetch, out)
-
-
-def judge(files: list[str], sheet: Path = SHEET) -> str:
-    """sheet_*.csv verdicts -> judge columns of the sheet; agreement where you graded the same answer."""
-    from openpyxl import load_workbook
-
-    from eval.judge import LEVELS, parse_verdicts
-    judged = {}
-    for f in files:
-        judged.update(parse_verdicts(Path(f).read_text(encoding="utf-8-sig")))
-    wb = load_workbook(sheet)
-    ws = wb.worksheets[0]
+    root = tmp_path / "results"
+    base = {"question": "q", "status": "answered", "route": "answer", "sources": [{"url": "https://au.bank.in/x"}]}
+    write_run(root, "20261219-1657", [{**base, "id": "B001", "answer": "old"}, {**base, "id": "B002", "answer": "b2"}])
+    write_run(root, "20261219-1901", [{**base, "id": "B002", "answer": "", "status": "error"},
+                                      {**base, "id": "B003", "answer": "", "status": "error"}])
+    write_run(root, "20261219-2308", [{**base, "id": "B001", "answer": "new"}])
+    (root / "judge").mkdir()
+    (root / "judge" / "verdicts_01.csv").write_text("id,verdict,stale,unsupported,notes\nB001,wrong,,,old bad\n"
+                                                    "B002,correct,y,,fine\n", encoding="utf-8")
+    (root / "judge" / "rerun_01.csv").write_text("id,verdict,stale,unsupported,notes\nB001,correct,,,fixed\n",
+                                                 encoding="utf-8")
+    out = tmp_path / "all.xlsx"
+    text = combine(root, out)
+    assert "3 questions from 3 runs" in text and "answered 2, errors 1" in text
+    ws = load_workbook(out).active
     head = [c.value for c in ws[1]]
-    col = {h: head.index(h) + 1 for h in head}
-    pairs, written, need_you = [], 0, []
-    for i in range(2, ws.max_row + 1):
-        qid = str(ws.cell(i, 1).value)
-        j = judged.get(qid)
-        if not j:
-            continue
-        ws.cell(i, col["judge_verdict"]).value = j["verdict"] + (" (stale)" if j["stale"] == "y" else "")
-        ws.cell(i, col["judge_notes"]).value = j["notes"] or None
-        written += 1
-        mine = str(ws.cell(i, col["your_verdict"]).value or "").strip().lower()
-        if mine in LEVELS:
-            pairs.append((qid, mine, j["verdict"]))
-        else:
-            need_you.append(qid)
+    rows = {r[0]: dict(zip(head, r, strict=False)) for r in ws.iter_rows(min_row=2, values_only=True)}
+    assert rows["B001"]["answer"] == "new" and rows["B001"]["judge_verdict"] == "correct"     # rerun verdict
+    assert rows["B002"]["answer"] == "b2" and rows["B002"]["judge_verdict"] == "correct (stale)"  # error didn't win
+    assert rows["B003"]["status"] == "error"
+
+
+def test_sheet_keeps_typed_verdicts_and_judge_writes_back(tmp_path, monkeypatch):
+    from openpyxl import load_workbook
+
+    import eval.combine as c
+    root = tmp_path / "results"
+    base = {"question": "q", "status": "answered", "route": "answer", "sources": []}
+    write_run(root, "20261219-1657", [{**base, "id": "B001", "answer": "a1"}, {**base, "id": "B002", "answer": "a2"}])
+    sheet = tmp_path / "all.xlsx"
+    c.combine(root, sheet)
+    wb = load_workbook(sheet)
+    ws = wb.active
+    head = [x.value for x in ws[1]]
+    ws.cell(2, head.index("your_verdict") + 1, "correct")                  # you graded B001 in the sheet
     wb.save(sheet)
-    lines = [f"Judge verdicts written to the sheet: {written}"]
-    if pairs:
-        n = len(pairs)
-        exact = sum(m == v for _, m, v in pairs)
-        binary = sum((m == "wrong") == (v == "wrong") for _, m, v in pairs)
-        counts = {lv: sum(v == lv for _, _, v in pairs) for lv in LEVELS}
-        lines += [f"Agreement with your verdicts (same answers): exact {exact}/{n} = {exact / n:.0%} | "
-                  f"wrong vs not wrong {binary}/{n} = {binary / n:.0%}",
-                  "Judge on these: " + ", ".join(f"{k} {v}" for k, v in counts.items())]
-        lines += [f"  {q}: you {m}, judge {v} - {judged[q]['notes'][:100]}" for q, m, v in pairs if m != v]
-    if need_you:
-        lines.append(f"New answers since you graded them (your_verdict empty - fill it in the sheet to compare): "
-                     f"{', '.join(need_you)}")
-    return "\n".join(lines)
+    c.combine(root, sheet)                                                  # rebuild keeps it
+    assert c.sheet_rows(sheet)["B001"]["your_verdict"] == "correct"
+    assert c.graded_ids(root, sheet) == ["B001"]
+    paths = c.pack(["B001", "B002"], root, tmp_path / "sheetjudge", fetch=lambda q, u: [])
+    assert "## B001" in paths[0].read_text(encoding="utf-8") and "correct" not in paths[0].read_text(encoding="utf-8")
+    v = tmp_path / "sheet_01.csv"
+    v.write_text("id,verdict,stale,unsupported,notes\nB001,partly,,,minor\nB002,wrong,,,bad\n", encoding="utf-8")
+    rep = c.judge([str(v)], sheet)
+    assert "written to the sheet: 2" in rep and "exact 0/1" in rep and "wrong vs not wrong 1/1" in rep
+    assert "B002" in rep.splitlines()[-1]                                   # needs your verdict
+    c.combine(root, sheet)                                                  # judge verdicts survive a rebuild
+    assert c.sheet_rows(sheet)["B002"]["judge_verdict"] == "wrong"
+    write_run(root, "20261220-0900", [{**base, "id": "B001", "answer": "new"}])
+    c.combine(root, sheet)                                                  # new answer: old verdicts don't apply
+    r = c.sheet_rows(sheet)["B001"]
+    assert r["answer"] == "new" and not r["your_verdict"] and not r["judge_verdict"]
 
 
-def trust(sheet: Path = SHEET) -> str:
-    """Read-only: your_verdict vs judge_verdict on every row of the sheet that has both."""
-    from eval.judge import LEVELS
-    pairs = []
-    for qid, r in sheet_rows(sheet).items():
-        mine = str(r.get("your_verdict") or "").strip().lower()
-        j = str(r.get("judge_verdict") or "").strip().lower().split(" ")[0]
-        if mine in LEVELS and j in LEVELS:
-            pairs.append((qid, mine, j, str(r.get("judge_notes") or "")))
-    if not pairs:
-        return "No row has both your_verdict and judge_verdict."
-    n = len(pairs)
-    exact = sum(m == j for _, m, j, _ in pairs)
-    binary = sum((m == "wrong") == (j == "wrong") for _, m, j, _ in pairs)
-    lines = [f"Rows with both verdicts: {n}",
-             f"Exact agreement: {exact}/{n} = {exact / n:.0%}",
-             f"Wrong vs not wrong: {binary}/{n} = {binary / n:.0%}",
-             "", "you \\ judge   correct  partly  wrong"]
-    for m in LEVELS:
-        lines.append(f"{m:<14}" + "".join(f"{sum(1 for _, a, b, _ in pairs if a == m and b == j):>8}" for j in LEVELS))
-    diffs = [f"  {q}: you {m}, judge {j} - {nt[:100]}" for q, m, j, nt in pairs if m != j]
-    if diffs:
-        lines += ["", "Disagreements:", *diffs]
-    return "\n".join(lines)
+def test_trust_reads_the_sheet(tmp_path):
+    from openpyxl import Workbook
+
+    from eval.combine import trust
+    wb = Workbook()
+    wb.active.append(["id", "your_verdict", "judge_verdict", "judge_notes"])
+    for row in (["B1", "correct", "correct (stale)", ""], ["B2", "correct", "partly", "x"], ["B3", "wrong", "wrong", ""],
+                ["B4", "", "wrong", ""]):
+        wb.active.append(row)
+    wb.save(tmp_path / "s.xlsx")
+    t = trust(tmp_path / "s.xlsx")
+    assert "Rows with both verdicts: 3" in t and "Exact agreement: 2/3 = 67%" in t and "Wrong vs not wrong: 3/3" in t
 
 
-def main(argv=None) -> None:
-    import argparse
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="cmd")
-    p = sub.add_parser("pack")
-    p.add_argument("--ids", help="comma-separated; default: every question you graded")
-    p.add_argument("--batch", type=int, default=20)
-    sub.add_parser("judge")
-    sub.add_parser("trust", help="your verdicts vs the judge's, from the sheet (read-only)")
-    a = ap.parse_args(argv)
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
-        pass
-    if a.cmd == "pack":
-        ids = [x.strip() for x in a.ids.split(",")] if a.ids else graded_ids()
-        paths = pack(ids, batch=a.batch)
-        print(f"{sum(1 for _ in ids)} questions -> {len(paths)} batches in {RESULTS / 'judge' / 'sheet'}")
-        print("Claude Code (new session): judge each batch_NN.md following eval/JUDGE_PROMPT.md and save each CSV as "
-              "eval/results/judge/sheet/sheet_NN.csv  - then: python -m eval.combine judge")
-    elif a.cmd == "trust":
-        print(trust())
-    elif a.cmd == "judge":
-        print(combine())                                  # sheet up to date first
-        files = sorted(glob.glob(str(RESULTS / "judge" / "sheet" / "sheet_*.csv")))
-        print(judge(files) if files else "no eval/results/judge/sheet/sheet_*.csv yet")
-    else:
-        print(combine())
-
-
-if __name__ == "__main__":
-    main()
+def test_model_column(tmp_path):
+    from eval.combine import combine, sheet_rows
+    root = tmp_path / "results"
+    base = {"question": "q", "status": "answered", "route": "answer", "sources": []}
+    write_run(root, "20261219-1657", [{**base, "id": "B001", "answer": "a"}])
+    write_run(root, "20261220-1930", [{**base, "id": "B002", "answer": "b", "model": "gemini-flash-latest"}])
+    text = combine(root, tmp_path / "s.xlsx")
+    rows = sheet_rows(tmp_path / "s.xlsx")
+    assert rows["B001"]["model"] == "gpt-oss (Groq)" and rows["B002"]["model"] == "gemini-flash-latest"
+    assert "by model: gemini-flash-latest 1, gpt-oss (Groq) 1" in text

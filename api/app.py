@@ -430,8 +430,10 @@ def create_app(settings=None, assistant=None, store=None, cache=None, limiter=No
             checks["database"], checks["index_version"] = False, None
             checks["error"] = type(e).__name__
         s = app.state.settings
-        checks["llm_keys"] = bool(getattr(s, "groq_api_keys", None))
-        checks["embedding_keys"] = bool(getattr(s, "gemini_api_keys", None))
+        keyless = ("bedrock", "stub")                     # IAM role / no external service: no API keys
+        checks["llm_keys"] = getattr(s, "llm_provider", "") in keyless or bool(getattr(s, "groq_api_keys", None))
+        checks["embedding_keys"] = (getattr(s, "embed_provider", "") in keyless
+                                    or bool(getattr(s, "gemini_api_keys", None)))
         ok = checks["database"] and checks["index_version"] is not None and checks["llm_keys"] and checks["embedding_keys"]
         return JSONResponse({"ready": bool(ok), **checks}, 200 if ok else 503)
 

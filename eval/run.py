@@ -125,7 +125,8 @@ class Direct:
         return {"answer": a.text, "status": a.status, "route": a.route, "language": u.language,
                 "search_query": a.search_query, "sources": a.sources, "follow_ups": a.follow_ups,
                 "actions": a.actions, "tokens_in": a.tokens_in, "tokens_out": a.tokens_out,
-                "latency_ms": a.timings_ms.get("all"), "notes": a.notes, "index_version": a.index_version}
+                "latency_ms": a.timings_ms.get("all"), "notes": a.notes, "index_version": a.index_version,
+                "model": a.model}
 
 
 class Api:

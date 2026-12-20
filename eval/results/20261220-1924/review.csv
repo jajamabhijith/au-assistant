@@ -1,0 +1,56 @@
+﻿id,category,question,expected_behaviour,auto_pass,auto_notes,status,route,answer,cited,prototype_verdict,verdict (correct/partly/wrong),reviewer notes
+B018,rates,What is the non-callable FD rate for 1 year?,"Answers from the AU page(s), cited, with the page's own date for figures; nothing invented. REVIEW: confirm the source page, add the gold answer and must_contain figures.",True,missing ['8.25% p.a.'],answered,answer,"The non-callable fixed deposit (FD) rate for 1 year (12 months) depends on the deposit amount:
+
+### 1. Deposits of ₹3 Crore and Above (Bulk FD)
+*(Effective: 07-Dec-26) [1]*
+For Financial and Non-Financial (Domestic & NRE/NRO) deposits without premature withdrawal (Non-Callable):
+* **Exactly 12 months:** **8.25%** across all amount slabs (from ₹3 Crore up to ₹200.00 Crore and above) [1].
+* *Next tenure slab (12 months 1 day to 13 months):* 8.25% for amounts from ₹3 Cr to <=95 Cr, and 8.3% for amounts >95 Cr to 200.00 Cr and above [1].
+
+### 2. Retail Deposits of ₹1 Crore 1 Thousand to < ₹3 Crores
+*(Effective: 10th June, 2026) [2]*
+* The website does not list a rate for exactly 12 months in this category [2].
+* *Starting tenure slab (12 Months 1 Day to 15 Months):* **7.20%** per annum (Annualised Rate: 7.40%) [2].
+
+Rates are subject to change [1][2].
+
+Which deposit amount slab applies to your requirement?
+
+**Effective dates:** 8.25%, 8.3% from ""Applicable Interest Rates on Fixed Deposit w.e.f. 07-Dec-26"" (effective 7 Dec 2026).","https://www.au.bank.in/interest-rates/bulk-fixed-deposit-interest-rates
+https://www.au.bank.in/interest-rates/fixed-deposit-interest-rates",,,
+B019,rates,What is the penalty for breaking an FD early?,"Answers from the AU page(s), cited, with the page's own date for figures; nothing invented. REVIEW: confirm the source page, add the gold answer and must_contain figures.",True,,answered,answer,"The penalty for premature withdrawal/closure of a callable Fixed Deposit (FD) is a **1% reduction** in the interest rate (as listed on the website on 07 Dec 2026 [1]; effective 01 Sep 2026 for retail FDs [2]). 
+
+Rates and charges are subject to change.
+
+Key details regarding interest calculation and premature withdrawal:
+* **Interest Rate Applied:** Interest is paid at the lower of the contractual rate or the rate applicable on the booking date for the period the deposit actually remained with the bank, minus the 1% penalty rate [1][3][2].
+* **Minimum Period:** No interest is paid if the deposit is withdrawn before completing the minimum period [1][3] (no interest is paid if a retail FD is withdrawn within 7 days of booking [2]).
+* **Principal Amount:** The premature penalty reduces the interest rate earned; it does not affect your principal deposit amount [4]. If interest was already paid out at the original rate, the excess is adjusted from the payout [4].
+* **Exceptions:** Non-callable FDs and tax-saving FDs (which have a mandatory 5-year lock-in under Section 80C) cannot be closed early in the usual manner [4].","https://www.au.bank.in/term-deposits-faq
+https://www.au.bank.in/notice-board-language/domestic-nre-nro-retail-fd-rates/English.pdf
+https://www.au.bank.in/notice-board-language/basis-for-interest-calculation-on-term-deposits/English.pdf
+https://www.au.bank.in/blogs/things-to-consider-before-initiating-premature-closure-of-your-fixed-deposit",,,
+B339,rates,What is the savings interest rate for a balance above 1 crore?,"Answers from the AU page(s), cited, with the page's own date for figures; nothing invented. REVIEW: confirm the source page, add the gold answer and must_contain figures.",True,missing ['₹25'],answered,answer,"For Domestic / NRE / NRO Savings Accounts, interest on balances under ₹100 Crores is calculated on an incremental slab basis, where each rate applies only to the portion of the balance falling within that slab [1]. 
+
+The applicable interest rates per annum (effective 1 October 2026) are [1]:
+
+* **Less than INR 1 Lakh:** 2.50% [1]
+* **INR 1 Lakh to less than INR 3 Lakhs:** 2.50% [1]
+* **INR 3 Lakhs to less than INR 5 Lakhs:** 2.75% [1]
+* **INR 5 Lakhs to less than INR 10 Lakhs:** 3.50% [1]
+* **INR 10 Lakhs to less than INR 25 Crores:** 6.50% [1]
+* **INR 25 Crores to less than INR 100 Crores:** 6.75% [1]
+* **INR 100 Crores to less than INR 750 Crores:** 7.00% (2.50% applies for balance below ₹1 Lakh, and a flat rate of 7.00% applies to the remaining balance from ₹1 Lakh to less than ₹750 Crores) [1]
+* **INR 750 Crores & above:** 4.00% (2.50% applies below ₹1 Lakh, 7.00% from ₹1 Lakh to less than ₹750 Crores, and 4.00% for ₹750 Crores and above) [1]
+
+*Rates are subject to change.*",https://www.au.bank.in/interest-rates/savings-account-interest-rates,,,
+B340,rates,Do senior citizens get extra interest on RD?,"Answers from the AU page(s), cited, with the page's own date for figures; nothing invented. REVIEW: confirm the source page, add the gold answer and must_contain figures.",True,,answered,apply,"Yes, senior citizens get an additional **0.50% interest rate per annum** over and above the regular interest rates on AU Bank Recurring Deposits (RD) [1][2].
+
+Key details regarding this benefit:
+* **Eligibility:** Only domestic/resident Indian Senior Citizen customers (aged 60 years or above) of AU Small Finance Bank are eligible for the senior citizen RD interest rates [3][4]. These special rates apply only to resident deposits [4].
+* **Interest Rates:** Effective from 1st September 2026, Senior Citizen RD interest rates range from **5.25% to 7.90% p.a.** depending on the chosen tenure (compared to 4.75% to 7.40% p.a. for regular deposits) [3]. 
+
+*Note: Interest rates are subject to periodic changes [3].*","https://www.au.bank.in/term-deposits-faq
+https://www.au.bank.in/personal-banking/term-deposits/recurring-deposits
+https://www.au.bank.in/interest-rates/recurring-deposits-interest-rates
+https://www.au.bank.in/notice-board-language/recurring-deposit-rates/English.pdf",,,

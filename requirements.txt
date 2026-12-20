@@ -6,6 +6,7 @@ httpx>=0.27
 # models
 openai>=1.50
 google-genai>=1.0
+boto3>=1.35          # AWS: Bedrock (models, embeddings), Textract - imported only when configured
 # ingestion (used from Day 2)
 beautifulsoup4>=4.12
 lxml>=5.0
@@ -13,7 +14,6 @@ markdownify>=0.13
 pypdf>=5.0
 pypdfium2>=4.30          # renders scanned PDF pages for OCR (Apache/BSD licence)
 pillow>=10.0
-openpyxl
 # orchestration (Day 3): the assistant pipeline as a state graph
 langgraph>=1.0
 # api (used from Day 3)
@@ -22,3 +22,4 @@ uvicorn[standard]>=0.30
 # dev
 pytest>=8.0
 ruff>=0.6
+openpyxl>=3.1      # eval: Excel review file for the question bank

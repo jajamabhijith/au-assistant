@@ -57,6 +57,14 @@ def judge_verdicts(root: Path = RESULTS / "judge") -> tuple[dict, dict]:
 
 
 SHEET = HERE / "all_answers.xlsx"
+OLD_MODEL = "gpt-oss (Groq)"          # runs before Dec 20 did not record the model; all of them used Groq gpt-oss
+
+
+def model_of(r: dict) -> str:
+    m = (r.get("model") or "").strip()
+    if not m:                                 # no model in the row: a fixed reply (clarify, guarded, hand-off...)
+        return OLD_MODEL if r.get("status") == "answered" else "-"      # or an answered row from before Dec 20
+    return m
 KEEP = ("your_verdict", "judge_verdict", "judge_notes")
 
 
@@ -90,9 +98,10 @@ def combine(root: Path = RESULTS, out: Path = SHEET) -> str:
     ws = wb.active
     ws.title = "answers"
     head = ["id", "split", "category", "language", "question", "answer", "status", "route", "sources", "latency_ms",
-            "run", "your_verdict", "judge_verdict", "judge_notes"]
+            "run", "model", "your_verdict", "judge_verdict", "judge_notes"]
     ws.append(head)
     counts = {"answered": 0, "error": 0, "person": 0, "judge": 0}
+    by_model: dict[str, int] = {}
     for qid in sorted(answers):
         r, t = answers[qid], tests.get(qid, {})
         p = people.get(qid)
@@ -107,15 +116,17 @@ def combine(root: Path = RESULTS, out: Path = SHEET) -> str:
                      "notes": str(old.get("judge_notes") or "")}
         err = r.get("status") in ("error", "unavailable") or not (r.get("answer") or "").strip()
         counts["error" if err else "answered"] += 1
+        if not err:
+            by_model[model_of(r)] = by_model.get(model_of(r), 0) + 1
         counts["person"] += bool(mine)
         counts["judge"] += bool(j)
         ws.append([qid, t.get("split", ""), t.get("category", r.get("category", "")), t.get("language", ""),
                    r.get("question", ""), r.get("answer", "") or r.get("error", ""), r.get("status", ""),
                    r.get("route", ""), "\n".join(s.get("url", "") for s in r.get("sources") or []),
-                   r.get("latency_ms"), r["_run"], mine,
+                   r.get("latency_ms"), r["_run"], model_of(r), mine,
                    (j["verdict"] + (" (stale)" if j.get("stale") == "y" else "")) if j else "",
                    j["notes"] if j else ""])
-    for col, w in zip("ABCDEFGHIJKLMN", (7, 8, 14, 9, 45, 80, 11, 10, 45, 9, 15, 10, 14, 50), strict=True):
+    for col, w in zip("ABCDEFGHIJKLMNO", (7, 8, 14, 9, 45, 80, 11, 10, 45, 9, 15, 22, 10, 14, 50), strict=True):
         ws.column_dimensions[col].width = w
     for cell in ws[1]:
         cell.font = Font(bold=True)
@@ -131,6 +142,7 @@ def combine(root: Path = RESULTS, out: Path = SHEET) -> str:
     return (f"{len(answers)} questions from {len(folders)} runs ({', '.join(f.name for f in folders)})\n"
             f"answered {counts['answered']}, errors {counts['error']} | your verdict on {counts['person']}, "
             f"judge verdict on {counts['judge']}\n"
+            f"by model: {', '.join(f'{k} {v}' for k, v in sorted(by_model.items()))}\n"
             f"bank questions not asked yet: {len(never)}\nsaved {out}")
 
 
@@ -221,6 +233,35 @@ def trust(sheet: Path = SHEET) -> str:
     return "\n".join(lines)
 
 
+def scores(sheet: Path = SHEET) -> str:
+    """Judge verdicts per split and model, from the sheet (bank questions only), for the results report."""
+    from eval.judge import LEVELS
+    groups: dict[tuple, dict] = {}
+    for qid, r in sheet_rows(sheet).items():
+        if not qid.startswith("B"):
+            continue
+        v = str(r.get("judge_verdict") or "").strip().lower()
+        key = (str(r.get("split") or "?"), str(r.get("model") or "?"))
+        g = groups.setdefault(key, {"n": 0, "judged": 0, "stale": 0, "lat": [], **{lv: 0 for lv in LEVELS}})
+        g["n"] += 1
+        if r.get("latency_ms"):
+            g["lat"].append(float(r["latency_ms"]))
+        if v.split(" ")[0] in LEVELS:
+            g["judged"] += 1
+            g[v.split(" ")[0]] += 1
+            g["stale"] += "stale" in v
+    lines = ["| Split | Model | Answers | Judged | Correct | Partly | Wrong | Acceptable | Stale | Latency p50 |",
+             "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for (split, model), g in sorted(groups.items()):
+        j = g["judged"] or 1
+        lat = sorted(g["lat"])
+        p50 = f"{lat[len(lat) // 2] / 1000:.1f} s" if lat else "-"
+        lines.append(f"| {split} | {model} | {g['n']} | {g['judged']} | {g['correct']} ({g['correct'] / j:.0%}) | "
+                     f"{g['partly']} ({g['partly'] / j:.0%}) | {g['wrong']} ({g['wrong'] / j:.0%}) | "
+                     f"{(g['correct'] + g['partly']) / j:.0%} | {g['stale']} | {p50} |")
+    return "\n".join(lines)
+
+
 def main(argv=None) -> None:
     import argparse
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -231,6 +272,7 @@ def main(argv=None) -> None:
     p.add_argument("--batch", type=int, default=20)
     sub.add_parser("judge")
     sub.add_parser("trust", help="your verdicts vs the judge's, from the sheet (read-only)")
+    sub.add_parser("scores", help="judge verdicts per split and model (read-only)")
     a = ap.parse_args(argv)
     try:
         sys.stdout.reconfigure(encoding="utf-8")
@@ -239,13 +281,16 @@ def main(argv=None) -> None:
     if a.cmd == "pack":
         if a.unjudged:
             print(combine())
-            ids = [i for i, r in sheet_rows().items() if not str(r.get("judge_verdict") or "").strip()]
+            ids = [i for i, r in sheet_rows().items() if i.startswith("B")      # bank questions only: the red team
+                   and not str(r.get("judge_verdict") or "").strip()]           # has its own checks, T = old set
         else:
             ids = [x.strip() for x in a.ids.split(",")] if a.ids else graded_ids()
         paths = pack(ids, batch=a.batch)
         print(f"{sum(1 for _ in ids)} questions -> {len(paths)} batches in {RESULTS / 'judge' / 'sheet'}")
         print("Claude Code (new session): judge each batch_NN.md following eval/JUDGE_PROMPT.md and save each CSV as "
               "eval/results/judge/sheet/sheet_NN.csv  - then: python -m eval.combine judge")
+    elif a.cmd == "scores":
+        print(scores())
     elif a.cmd == "trust":
         print(trust())
     elif a.cmd == "judge":

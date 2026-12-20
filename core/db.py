@@ -15,8 +15,12 @@ def connect(settings: Settings):
 
 def apply_schema(conn) -> None:
     """Create any missing tables/indexes (schema.sql only uses IF NOT EXISTS, so this is safe to run every time)."""
+    import os
+
     from core.config import ROOT
-    conn.execute((ROOT / "db" / "schema.sql").read_text(encoding="utf-8"))
+    dim = int(os.environ.get("EMBED_DIM", "768") or 768)        # Gemini 768 locally, Bedrock Cohere/Titan 1024
+    sql = (ROOT / "db" / "schema.sql").read_text(encoding="utf-8").replace("vector(768)", f"vector({dim})")
+    conn.execute(sql)
     conn.commit()
 
 

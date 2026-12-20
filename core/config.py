@@ -12,6 +12,7 @@ Lists (API keys) are comma-separated: GROQ_API_KEYS=key_a,key_b
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 PLACEHOLDERS = {"", "your_key_here", "change-me", "changeme"}
@@ -82,13 +83,20 @@ class Settings:
 
 
 def load_settings(env_file: Path | None = None) -> Settings:
+    """Order (first one wins): real environment variables (ECS task, CI) > .env > config/<APP_ENV>.env (the
+    non-secret defaults of dev / test / prod, committed) > the defaults below."""
     _load_dotenv(env_file or ROOT / ".env")
+    _load_dotenv(ROOT / "config" / f"{os.environ.get('APP_ENV', 'dev')}.env")
     return Settings(
         env=os.environ.get("APP_ENV", "dev"),
         # DATABASE_URL is only needed when the database is hosted elsewhere (e.g. Neon); locally it is
         # built from POSTGRES_PASSWORD, which docker-compose.yml also uses.
+        # On AWS the parts come separately (RDS endpoint as POSTGRES_HOST, password injected from Secrets Manager).
         database_url=os.environ.get("DATABASE_URL") or
-        f"postgresql://au:{os.environ.get('POSTGRES_PASSWORD', 'change-me')}@localhost:{os.environ.get('POSTGRES_PORT', '5433')}/au_assistant",
+        (f"postgresql://{os.environ.get('POSTGRES_USER', 'au')}:{quote(os.environ.get('POSTGRES_PASSWORD', 'change-me'), safe='')}"
+         f"@{os.environ.get('POSTGRES_HOST', 'localhost')}:{os.environ.get('POSTGRES_PORT', '5433')}/"
+         f"{os.environ.get('POSTGRES_DB', 'au_assistant')}"
+         + (f"?sslmode={os.environ['POSTGRES_SSLMODE']}" if os.environ.get("POSTGRES_SSLMODE") else "")),
         redis_url=os.environ.get("REDIS_URL", ""),
         llm_provider=os.environ.get("LLM_PROVIDER", "groq"),
         llm_model=os.environ.get("LLM_MODEL", "openai/gpt-oss-120b"),
