@@ -95,8 +95,12 @@ stated per table.
 
 ## 8. Voice
 
-- Speech-to-text uses Groq Whisper (free tier; audio is never stored); if it is unavailable the widget falls back to
-  the browser's own recognition (Chrome / Edge). On AWS: browser recognition, Amazon Transcribe is the next adapter.
+- Speech-to-text tries Gemini first, then Groq Whisper (`STT_PROVIDER=gemini,groq`); if both fail, the widget
+  switches to the browser's own recognition (Chrome / Edge). Audio is never stored and the text is not logged.
+  On AWS: browser recognition; Amazon Transcribe is the next adapter.
+- A model-based transcriber can invent text: in a test with one second of pure silence, Gemini returned a
+  plausible banking question even when told to answer NO_SPEECH. The widget therefore never sends a voice question
+  by itself - the transcript is placed in the input box for the customer to check and send.
 - Read-aloud uses the browser's built-in voices. Many desktops have no Hindi voice installed, so Hindi answers may be
   read with an English voice or not at all; phones usually have one.
 
